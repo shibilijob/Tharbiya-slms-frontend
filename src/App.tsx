@@ -1,5 +1,6 @@
 import React from 'react';
 import { BrowserRouter } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { AuthProvider } from './context/AuthContext';
 import { DataProvider } from './context/DataContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -12,6 +13,7 @@ export function App() {
         <DataProvider>
           <NotificationProvider>
             <AppRoutes />
+            <Analytics />
           </NotificationProvider>
         </DataProvider>
       </AuthProvider>
