@@ -1,12 +1,11 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Navbar } from '../../components/layout/Navbar';
 import { Footer } from '../../components/layout/Footer';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
-import { ProgressGauge } from '../../components/charts/ProgressGauge';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
-import { PWAInstallModal } from '../../components/common/PWAInstallModal';
+import { SeoHead } from '../../components/seo/SeoHead';
 import {
   BookOpen,
   CalendarCheck2,
@@ -21,8 +20,11 @@ import {
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 
+const PWAInstallModal = React.lazy(() =>
+  import('../../components/common/PWAInstallModal').then((m) => ({ default: m.PWAInstallModal }))
+);
+
 export const LandingPage: React.FC = () => {
-  const navigate = useNavigate();
   const {
     isInstallable,
     isInstalled,
@@ -100,9 +102,18 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F2] flex flex-col font-sans selection:bg-[#DDEDE5] selection:text-[#084C3A]">
+      <SeoHead
+        title="Tharbiyah | Darunnajath Madrasa Student Learning Management System"
+        description="Tharbiyah is the Student Learning Management System of Darunnajath Madrasa, Mundambra. Helping teachers, parents, and management monitor students' learning, academic progress, and attendance."
+        keywords="Tharbiyah SLMS, Darunnajath Mundambra, Darunnajath Madrasa, Madrasa Management System, Madrasa Student Management System, Madrasa Learning Management System, Student Learning Management System Kerala"
+        canonicalPath="/"
+        robots="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+        includeStructuredData
+      />
       <Navbar />
 
       {/* HERO SECTION */}
+      <main className="flex-1">
       <section id="home" className="relative pt-10 pb-16 md:pt-16 md:pb-24 overflow-hidden bg-islamic-pattern">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
@@ -115,17 +126,24 @@ export const LandingPage: React.FC = () => {
               className="lg:col-span-6 space-y-6 text-center lg:text-left"
             >
               <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#DDEDE5] border border-[#bbdcd0] text-[#084C3A] text-xs font-bold shadow-xs">
-                <span className="w-2 h-2 rounded-full bg-[#0F6B50]" />
-                <span>Darunnajath Mundambra</span>
+                <span className="w-2 h-2 rounded-full bg-[#0F6B50]" aria-hidden="true" />
+                <span>Darunnajath Madrasa, Mundambra • Tharbiyah SLMS</span>
               </div>
 
               <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-[#1F2933] leading-tight tracking-tight font-malayalam">
                 ഓരോ കുട്ടിയുടെയും വളർച്ചയിൽ — <br />
                 <span className="text-[#0F6B50]">ഒരു പടി കൂടി മുന്നോട്ട്.</span>
+                <span className="block font-sans text-base sm:text-lg md:text-xl font-extrabold text-[#084C3A] mt-3 tracking-normal">
+                  Tharbiyah — Darunnajath Madrasa Student Learning Management System
+                </span>
               </h1>
 
               <p className="text-base sm:text-lg text-[#667085] leading-relaxed max-w-xl mx-auto lg:mx-0">
                 <span className='font-bold text-[#0F6B50]'>DARUNNAJATH MUNDAMBRA</span> യിലെ ഓരോ കുട്ടിയുടെയും പഠനം, ഖുർആൻ പുരോഗതി, ഹാജർ, സ്വഭാവവികസനം, നേട്ടങ്ങൾ എന്നിവ എളുപ്പത്തിൽ നിരീക്ഷിക്കാൻ സഹായിക്കുന്ന ഡിജിറ്റൽ പ്ലാറ്റ്‌ഫോം.
+              </p>
+
+              <p className="text-sm text-[#667085] leading-relaxed max-w-xl mx-auto lg:mx-0">
+                Built for Darunnajath Madrasa, Mundambra in Kerala, Tharbiyah empowers Muallims, parents, and madrasa management to track academic assessments, Quran &amp; Hifz recitation, daily attendance, and practical Adab development in one unified portal.
               </p>
 
               {/* CTAs */}
@@ -194,7 +212,7 @@ export const LandingPage: React.FC = () => {
                   <div className="flex items-center justify-between pb-2 border-b border-[#E3EAE6]">
                     <div>
                       <span className="text-[10px] font-bold text-[#667085] uppercase tracking-wider block">Parent Portal</span>
-                      <h3 className="text-sm font-bold text-[#1F2933] leading-none mt-0.5">Assalamu Alaikum 👋</h3>
+                      <p className="text-sm font-bold text-[#1F2933] leading-none mt-0.5">Assalamu Alaikum 👋</p>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Badge variant="green" size="sm">Active Term</Badge>
@@ -209,7 +227,7 @@ export const LandingPage: React.FC = () => {
                   <div className="p-3.5 bg-gradient-to-br from-[#0F6B50] to-[#084C3A] rounded-2xl text-white shadow-md">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h4 className="text-base font-extrabold leading-tight">Muhammad</h4>
+                        <p className="text-base font-extrabold leading-tight">Muhammad</p>
                         <p className="text-xs text-[#DDEDE5] font-semibold">Class 5 A • Darunnajath</p>
                       </div>
                       <div className="text-right">
@@ -401,34 +419,67 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="max-w-3xl mx-auto space-y-4">
             <span className="text-xs font-bold uppercase tracking-wider text-[#C9A227] bg-white/10 px-4 py-1.5 rounded-full inline-block">
-              Darunnajath Mundambra
+              Darunnajath Mundambra • Madrasa Learning Management System
             </span>
             <h2 className="text-2xl sm:text-4xl font-black leading-tight font-malayalam">
               "ഇസ്‌ലാമിക മൂല്യങ്ങളോടെ ഉത്തമ തലമുറയെ വളർത്തിയെടുക്കാം"
             </h2>
             <p className="text-sm sm:text-base text-[#DDEDE5] leading-relaxed pt-2">
-              Tharbiyah is not a generic ERP; it is an educational companion custom-built for Madrasa traditions, focusing on Quran recitation, Practical Score, and Muallim-parent harmony.
+              Tharbiyah is a dedicated Madrasa Student Learning Management System built for Darunnajath Madrasa, Mundambra, uniting Quran recitation, academic evaluation, Practical Adab scores, and attendance tracking.
             </p>
-            <div className="pt-6 flex flex-wrap justify-center gap-4">
-              <Link to="/login?role=PARENT">
-                <Button size="lg" variant="gold" rightIcon={<ChevronRight className="w-4 h-4" />}>
-                  Access Parent Dashboard
-                </Button>
-              </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-10 text-left">
+            <div className="bg-white/10 border border-white/15 rounded-2xl p-5 space-y-2">
+              <h3 className="text-sm font-extrabold text-[#C9A227] uppercase tracking-wider">
+                For Parents
+              </h3>
+              <p className="text-xs sm:text-sm text-[#DDEDE5] leading-relaxed">
+                View your child&apos;s daily madrasa attendance, subject-wise academic marks, monthly Hifz &amp; Tajweed progress, practical Adab evaluations, and Usthad remarks anytime from mobile.
+              </p>
             </div>
+            <div className="bg-white/10 border border-white/15 rounded-2xl p-5 space-y-2">
+              <h3 className="text-sm font-extrabold text-[#C9A227] uppercase tracking-wider">
+                For Muallims (Teachers)
+              </h3>
+              <p className="text-xs sm:text-sm text-[#DDEDE5] leading-relaxed">
+                Record student attendance, update daily Quran &amp; Surah Hifz targets, enter term assessment marks, manage class roll numbers, and evaluate monthly practical scores efficiently.
+              </p>
+            </div>
+            <div className="bg-white/10 border border-white/15 rounded-2xl p-5 space-y-2">
+              <h3 className="text-sm font-extrabold text-[#C9A227] uppercase tracking-wider">
+                For Madrasa Management
+              </h3>
+              <p className="text-xs sm:text-sm text-[#DDEDE5] leading-relaxed">
+                Coordinate classes, subjects, student rosters, parent accounts, and shift-based Muallim attendance with institutional monthly PDF registers and transparent academic reports.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-8 flex flex-wrap justify-center gap-4">
+            <Link to="/login?role=PARENT">
+              <Button size="lg" variant="gold" rightIcon={<ChevronRight className="w-4 h-4" />}>
+                Access Parent Dashboard
+              </Button>
+            </Link>
           </div>
         </div>
       </section>
+      </main>
 
       {/* PWA Cross-Platform Install Instruction Modal */}
-      <PWAInstallModal
-        isOpen={isInstructionModalOpen}
-        onClose={closeInstructionModal}
-        isIOS={isIOS}
-        isInstalled={isInstalled}
-        isInstallable={isInstallable}
-        onNativeInstallPrompt={() => promptInstall()}
-      />
+      {isInstructionModalOpen && (
+        <React.Suspense fallback={null}>
+          <PWAInstallModal
+            isOpen={isInstructionModalOpen}
+            onClose={closeInstructionModal}
+            isIOS={isIOS}
+            isInstalled={isInstalled}
+            isInstallable={isInstallable}
+            onNativeInstallPrompt={() => promptInstall()}
+          />
+        </React.Suspense>
+      )}
 
       <Footer />
     </div>

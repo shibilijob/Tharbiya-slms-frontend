@@ -8,6 +8,7 @@ import { Button } from '../../components/common/Button';
 import { Input } from '../../components/common/Input';
 import { Logo } from '../../components/common/Logo';
 import { Modal } from '../../components/common/Modal';
+import { SeoHead } from '../../components/seo/SeoHead';
 import {
   Users,
   GraduationCap,
@@ -237,6 +238,11 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F2] flex flex-col justify-center py-10 px-4 sm:px-6 lg:px-8 bg-islamic-pattern">
+      <SeoHead
+        title="Portal Login | Tharbiyah – Darunnajath Mundambra SLMS"
+        description="Sign in to the Tharbiyah Student Learning Management System portal for Parents, Muallims, and Darunnajath Madrasa management."
+        robots="noindex, nofollow, noarchive"
+      />
       {/* Top Brand Header */}
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center mb-6">
         <Link to="/" className="inline-flex items-center group">

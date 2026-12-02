@@ -21,6 +21,7 @@ import { clsx } from 'clsx';
 import { Toast } from '../feedback/Toast';
 import { Logo } from '../common/Logo';
 import { PageLoadingFallback } from '../common/LoadingFallback';
+import { SeoHead } from '../seo/SeoHead';
 
 export const ParentLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -77,6 +78,11 @@ export const ParentLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F2] flex flex-col antialiased">
+      <SeoHead
+        title="Parent Portal | Tharbiyah – Darunnajath Mundambra SLMS"
+        description="Private Parent Portal for monitoring student progress, attendance, and Quran Hifz in Tharbiyah SLMS."
+        robots="noindex, nofollow, noarchive, nosnippet"
+      />
       {/* Top Navigation Bar */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E3EAE6]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">

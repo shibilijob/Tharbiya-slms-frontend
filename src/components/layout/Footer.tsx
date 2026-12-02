@@ -9,7 +9,7 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12">
           {/* Brand Col (Spans 6 cols on md/lg) */}
           <div className="md:col-span-6 space-y-4">
-            <Logo size="lg" showText textDark={false} title="Tharbiyah" subtitle="Darunnajath Mundambra" />
+            <Logo size="lg" showText textDark={false} title="Tharbiyah" subtitle="Darunnajath Mundambra" loading="lazy" />
 
             <p className="font-malayalam text-base sm:text-lg font-bold text-[#FAF8F2] tracking-wide">
               &ldquo;ഓരോ കുട്ടിയുടെയും വളർച്ചയിൽ, ഒരു പടി കൂടി മുന്നോട്ട്.&rdquo;
@@ -29,9 +29,9 @@ export const Footer: React.FC = () => {
 
           {/* Quick Links Col (Spans 2 cols on md/lg) */}
           <div className="md:col-span-2 space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#C9A227]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#C9A227]">
               Navigation
-            </h4>
+            </h3>
             <ul className="space-y-2.5 text-xs sm:text-sm text-[#DDEDE5]">
               <li>
                 <a href="/#home" className="hover:text-white transition-colors block py-0.5">
@@ -58,9 +58,9 @@ export const Footer: React.FC = () => {
 
           {/* Contact Col (Spans 4 cols on md/lg) */}
           <div className="md:col-span-4 space-y-4">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#C9A227]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#C9A227]">
               Madrasa Information
-            </h4>
+            </h3>
             <ul className="space-y-3 text-xs sm:text-sm text-[#DDEDE5]">
               <li className="flex items-start gap-2.5">
                 <MapPin className="w-4 h-4 text-[#C9A227] shrink-0 mt-0.5" />

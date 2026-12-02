@@ -22,6 +22,7 @@ import { clsx } from 'clsx';
 import { Toast } from '../feedback/Toast';
 import { Logo } from '../common/Logo';
 import { PageLoadingFallback } from '../common/LoadingFallback';
+import { SeoHead } from '../seo/SeoHead';
 
 // Lazy-loaded global teacher modals (downloaded only upon opening)
 const UpdateTimetableModal = React.lazy(() =>
@@ -181,6 +182,11 @@ export const TeacherLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F2] flex flex-col antialiased">
+      <SeoHead
+        title="Muallim Workspace | Tharbiyah – Darunnajath Mundambra SLMS"
+        description="Private Muallim Workspace for class attendance, academic assessments, Hifz tracking, and practical evaluations."
+        robots="noindex, nofollow, noarchive, nosnippet"
+      />
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E3EAE6]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
