@@ -1,0 +1,15 @@
+# Tharbiyah – Darunnajath Mundambra SLMS
+
+> Tharbiyah is the Student Learning Management System (SLMS) of Darunnajath Madrasa, Mundambra, Malappuram, Kerala. It connects parents, teachers (Muallims), and madrasa management to monitor student attendance, Quran & Hifz recitation, academic assessments, and practical Adab development.
+
+## Public Pages
+
+- [Tharbiyah SLMS Home](https://darunnajath.online/): Main overview of Tharbiyah for Darunnajath Madrasa, Mundambra.
+- [Features Overview](https://darunnajath.online/#features): Academic Progress Tracking, Quran & Hifz & Tajweed, Daily Attendance, Practical Score & Adab, and Achievements.
+- [How It Works](https://darunnajath.online/#how-it-works): Daily classroom workflow connecting Muallims, parents, and madrasa management.
+- [About Darunnajath Mundambra](https://darunnajath.online/#about): Role benefits for parents, Muallims, and madrasa administration.
+- [Sitemap](https://darunnajath.online/sitemap.xml): Public XML sitemap for search engine discovery.
+
+## Crawling & Privacy Policy
+
+- [Robots Policy](https://darunnajath.online/robots.txt): Authenticated student, parent, Muallim, and Sadhr portals (`/parent/`, `/teacher/`, `/admin/`, `/login`, `/reset-password`) are private and disallowed from indexing.
