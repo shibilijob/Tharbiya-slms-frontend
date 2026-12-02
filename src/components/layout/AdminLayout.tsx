@@ -19,6 +19,7 @@ import { clsx } from 'clsx';
 import { Toast } from '../feedback/Toast';
 import { Logo } from '../common/Logo';
 import { PageLoadingFallback } from '../common/LoadingFallback';
+import { SeoHead } from '../seo/SeoHead';
 
 export const AdminLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -54,6 +55,11 @@ export const AdminLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAF8F2] flex flex-col antialiased">
+      <SeoHead
+        title="Sadhr Muallim Portal | Tharbiyah – Darunnajath Mundambra SLMS"
+        description="Private Institutional Management Portal for Darunnajath Madrasa, Mundambra."
+        robots="noindex, nofollow, noarchive, nosnippet"
+      />
       {/* Top Admin Header */}
       <header className="sticky top-0 z-30 bg-[#084C3A] text-white border-b border-[#0F6B50]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">

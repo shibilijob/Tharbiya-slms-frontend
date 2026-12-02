@@ -12,6 +12,7 @@ export interface LogoProps {
   subtitle?: string;
   greenCircle?: boolean;
   statusDot?: boolean;
+  loading?: 'eager' | 'lazy';
 }
 
 const sizeMap = {
@@ -42,6 +43,7 @@ export const Logo: React.FC<LogoProps> = ({
   subtitle = 'Darunnajath Mundambra',
   greenCircle = false,
   statusDot = false,
+  loading = 'eager',
 }) => {
   return (
     <div className={clsx('inline-flex items-center gap-3', className)}>
@@ -61,8 +63,9 @@ export const Logo: React.FC<LogoProps> = ({
           width="48"
           height="48"
           decoding="async"
+          fetchPriority={loading === 'eager' ? 'high' : 'auto'}
           className="w-full h-full object-contain rounded-full"
-          loading="eager"
+          loading={loading}
         />
 
         {statusDot && (

@@ -1,0 +1,15 @@
+# Robots.txt for Tharbiyah – Darunnajath Mundambra SLMS
+# Website: https://darunnajath.online
+
+User-agent: *
+Allow: /
+
+# Disallow authentication, private portal routes, and backend APIs
+Disallow: /login
+Disallow: /reset-password
+Disallow: /parent/
+Disallow: /teacher/
+Disallow: /admin/
+Disallow: /api/
+
+Sitemap: https://darunnajath.online/sitemap.xml

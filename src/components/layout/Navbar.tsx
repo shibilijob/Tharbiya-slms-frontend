@@ -4,9 +4,11 @@ import { Button } from '../common/Button';
 import { Menu, X, Shield, ChevronRight, Download } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
-import { PWAInstallModal } from '../common/PWAInstallModal';
-
 import { Logo } from '../common/Logo';
+
+const PWAInstallModal = React.lazy(() =>
+  import('../common/PWAInstallModal').then((m) => ({ default: m.PWAInstallModal }))
+);
 
 export const Navbar: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -166,14 +168,18 @@ export const Navbar: React.FC = () => {
       )}
 
       {/* PWA Cross-Platform Install Instruction Modal */}
-      <PWAInstallModal
-        isOpen={isInstructionModalOpen}
-        onClose={closeInstructionModal}
-        isIOS={isIOS}
-        isInstalled={isInstalled}
-        isInstallable={isInstallable}
-        onNativeInstallPrompt={() => promptInstall()}
-      />
+      {isInstructionModalOpen && (
+        <React.Suspense fallback={null}>
+          <PWAInstallModal
+            isOpen={isInstructionModalOpen}
+            onClose={closeInstructionModal}
+            isIOS={isIOS}
+            isInstalled={isInstalled}
+            isInstallable={isInstallable}
+            onNativeInstallPrompt={() => promptInstall()}
+          />
+        </React.Suspense>
+      )}
     </header>
   );
 };
