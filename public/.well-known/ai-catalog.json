@@ -1,0 +1,10 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Tharbiyah – Darunnajath Mundambra SLMS",
+    "identifier": "did:web:darunnajath.online",
+    "documentationUrl": "https://darunnajath.online/llms.txt",
+    "logoUrl": "https://darunnajath.online/logo.png"
+  },
+  "entries": []
+}
