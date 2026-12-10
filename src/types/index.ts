@@ -289,7 +289,7 @@ export interface TimetablePeriod {
 }
 
 export type MuallimShiftId = 'SHIFT_1' | 'SHIFT_2' | 'SHIFT_3';
-export type MuallimAttendanceStatusType = 'PRESENT' | 'CL' | 'HPL' | 'LLP' | 'HOLIDAY';
+export type MuallimAttendanceStatusType = 'PRESENT' | 'CL' | 'DL' | 'HPL' | 'LLP' | 'HOLIDAY';
 
 export interface MuallimAttendanceRecord {
   id: string;
@@ -321,20 +321,24 @@ export interface MuallimMonthlyStats {
   totalScheduledShifts: number;
   presentShifts: number;
   clShifts: number;
+  dlShifts?: number;
   hplShifts: number;
   llpShifts: number;
   holidayShifts: number;
   notRecordedShifts: number;
   presentDayEquivalent: number;
   clDayEquivalent: number;
+  dlDayEquivalent?: number;
   hplDayEquivalent: number;
   llpDayEquivalent: number;
   holidayDayEquivalent: number;
   attendancePercentage: number;
   cumulativeClShifts?: number;
+  cumulativeDlShifts?: number;
   cumulativeHplShifts?: number;
   cumulativeLlpShifts?: number;
   cumulativeClDayEquivalent?: number;
+  cumulativeDlDayEquivalent?: number;
   cumulativeHplDayEquivalent?: number;
   cumulativeLlpDayEquivalent?: number;
 }

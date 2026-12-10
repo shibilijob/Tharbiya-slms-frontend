@@ -10,6 +10,7 @@ import {
 } from '../../../types';
 import {
   MUALLIM_SHIFTS,
+  SHIFT_STATUS_SELECT_CLASSES,
   STATUS_OPTIONS,
 } from '../../../constants/muallimShifts';
 import { muallimAttendanceService } from '../../../services/muallimAttendanceService';
@@ -274,7 +275,7 @@ export const MuallimMonthlyDetailModal: React.FC<MuallimMonthlyDetailModalProps>
         </div>
 
         {/* Monthly Summary Statistics Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           <div className="bg-white p-3 rounded-2xl border border-[#E3EAE6] text-center">
             <span className="text-[10px] font-bold text-[#667085] uppercase block">
               Scheduled
@@ -306,6 +307,18 @@ export const MuallimMonthlyDetailModal: React.FC<MuallimMonthlyDetailModalProps>
             </span>
             <span className="text-[10px] text-blue-700 font-semibold">
               {stats.clDayEquivalent} days
+            </span>
+          </div>
+
+          <div className="bg-cyan-50/70 p-3 rounded-2xl border border-cyan-200 text-center">
+            <span className="text-[10px] font-bold text-cyan-800 uppercase block">
+              Duty Leave
+            </span>
+            <span className="text-base font-black text-cyan-900 mt-0.5 block">
+              {stats.dlShifts ?? 0}
+            </span>
+            <span className="text-[10px] text-cyan-700 font-semibold">
+              {stats.dlDayEquivalent ?? 0} days
             </span>
           </div>
 
@@ -425,17 +438,7 @@ export const MuallimMonthlyDetailModal: React.FC<MuallimMonthlyDetailModalProps>
                                 )
                               }
                               className={`w-full text-xs font-bold px-2 py-1 rounded-lg border transition-all ${
-                                currentStatus === 'PRESENT'
-                                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                                  : currentStatus === 'CL'
-                                  ? 'bg-blue-50 text-blue-900 border-blue-300'
-                                  : currentStatus === 'HPL'
-                                  ? 'bg-amber-50 text-amber-900 border-amber-300'
-                                  : currentStatus === 'LLP'
-                                  ? 'bg-rose-50 text-rose-900 border-rose-300'
-                                  : currentStatus === 'HOLIDAY'
-                                  ? 'bg-purple-50 text-purple-900 border-purple-300'
-                                  : 'bg-white text-[#667085] border-[#E3EAE6]'
+                                SHIFT_STATUS_SELECT_CLASSES[currentStatus] || SHIFT_STATUS_SELECT_CLASSES['']
                               }`}
                             >
                               {STATUS_OPTIONS.map((opt) => (
