@@ -69,20 +69,48 @@ export const attendanceService = {
    * Fetch attendance history for a single student from MongoDB.
    */
   async getByStudent(studentId: string): Promise<AttendanceRecord[]> {
-    try {
-      const res = await api.get(`/attendance/student/${studentId}`);
-      const rawList =
-        res.data?.records ||
-        res.data?.data?.records ||
-        res.data?.data ||
-        (Array.isArray(res.data) ? res.data : []);
+    const details = await this.getStudentAttendanceDetails(studentId);
+    return details.records;
+  },
 
-      if (Array.isArray(rawList)) {
-        return rawList.map(mapApiRecordToAttendanceRecord);
-      }
-      return [];
+  /**
+   * Fetch complete attendance history (daily records, monthly backlogs, summary) for a single student.
+   */
+  async getStudentAttendanceDetails(studentId: string): Promise<{
+    records: AttendanceRecord[];
+    backlogs: MonthlyAttendanceBacklogRecord[];
+    summary?: any;
+  }> {
+    try {
+      const res: any = await api.get(`/attendance/student/${studentId}`);
+      const rawList =
+        res.records ||
+        res.data?.records ||
+        (Array.isArray(res.data) ? res.data : []);
+      const rawBacklogs =
+        res.backlogs ||
+        res.data?.backlogs ||
+        [];
+      const summary = res.summary || res.data?.summary;
+
+      return {
+        records: Array.isArray(rawList) ? rawList.map(mapApiRecordToAttendanceRecord) : [],
+        backlogs: Array.isArray(rawBacklogs)
+          ? rawBacklogs.map((b: any) => ({
+              id: b.id || b._id?.toString?.() || `${b.year}-${b.month}`,
+              studentId: String(b.studentId || studentId),
+              classId: String(b.classId || ''),
+              year: Number(b.year),
+              month: Number(b.month),
+              monthName: b.monthName,
+              totalWorkingDays: Number(b.totalWorkingDays) || 0,
+              attendedDays: Number(b.attendedDays) || 0,
+            }))
+          : [],
+        summary,
+      };
     } catch (err) {
-      console.error(`Failed to fetch attendance for student ${studentId}:`, err);
+      console.error(`Failed to fetch attendance details for student ${studentId}:`, err);
       throw err;
     }
   },

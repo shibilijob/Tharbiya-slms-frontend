@@ -9,7 +9,9 @@ import { ConfirmationDialog } from '../../components/feedback/ConfirmationDialog
 import { Avatar } from '../../components/common/Avatar';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
-import { AttendanceStatus } from '../../types';
+import { AttendanceStatus, AttendanceRecord, MonthlyAttendanceBacklogRecord, Student } from '../../types';
+import { Modal } from '../../components/common/Modal';
+import { attendanceService } from '../../services/attendanceService';
 import {
   CalendarCheck,
   Save,
@@ -35,6 +37,9 @@ const MonthlyBacklogModal = React.lazy(() =>
 const MonthlyAttendanceReportModal = React.lazy(() =>
   import('./MonthlyAttendanceReportModal').then((m) => ({ default: m.MonthlyAttendanceReportModal }))
 );
+const StudentAttendanceReadOnlyView = React.lazy(() =>
+  import('../parent/AttendanceCalendarView').then((m) => ({ default: m.StudentAttendanceReadOnlyView }))
+);
 import { sortStudentsByRollNumber } from '../../utils/studentSorting';
 
 export const AttendanceBatchMarker: React.FC = () => {
@@ -59,9 +64,54 @@ export const AttendanceBatchMarker: React.FC = () => {
   const [isHolidayConfirmationOpen, setIsHolidayConfirmationOpen] = useState(false);
   const [loadedAttendanceKey, setLoadedAttendanceKey] = useState('');
   const [selectedClassAttendance, setSelectedClassAttendance] = useState<typeof attendance>([]);
-  const [holidayDraftKey, setHolidayDraftKey] = useState('');
+  const [holidayDraftKey, setHolidayDraftKey] = useState<string | null>(null);
   const [isBacklogModalOpen, setIsBacklogModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+
+  // Read-only Student Attendance Detail Modal (triggered by clicking CURRENT MONTH badge)
+  const [detailModalStudent, setDetailModalStudent] = useState<Student | null>(null);
+  const [detailModalData, setDetailModalData] = useState<{
+    records: AttendanceRecord[];
+    backlogs: MonthlyAttendanceBacklogRecord[];
+    summary?: any;
+  } | null>(null);
+  const [isDetailModalLoading, setIsDetailModalLoading] = useState(false);
+  const [detailModalError, setDetailModalError] = useState<string | null>(null);
+  const detailRequestSeqRef = React.useRef(0);
+
+  const loadStudentAttendanceDetail = React.useCallback(async (student: Student) => {
+    const reqId = ++detailRequestSeqRef.current;
+    setIsDetailModalLoading(true);
+    setDetailModalError(null);
+    setDetailModalData(null);
+    try {
+      const result = await attendanceService.getStudentAttendanceDetails(student.id);
+      if (detailRequestSeqRef.current !== reqId) return;
+      setDetailModalData(result);
+    } catch (err: any) {
+      if (detailRequestSeqRef.current !== reqId) return;
+      setDetailModalError(
+        err?.response?.data?.message || err?.message || 'Unable to load attendance details for this student'
+      );
+    } finally {
+      if (detailRequestSeqRef.current === reqId) {
+        setIsDetailModalLoading(false);
+      }
+    }
+  }, []);
+
+  const handleOpenStudentAttendanceDetail = (student: Student) => {
+    setDetailModalStudent(student);
+    void loadStudentAttendanceDetail(student);
+  };
+
+  const handleCloseStudentAttendanceDetail = () => {
+    detailRequestSeqRef.current += 1;
+    setDetailModalStudent(null);
+    setDetailModalData(null);
+    setDetailModalError(null);
+    setIsDetailModalLoading(false);
+  };
 
   const studentAttendanceStats = useAttendanceStore((s) => s.studentAttendanceStats);
   const fetchClassAttendanceStats = useAttendanceStore((s) => s.fetchClassAttendanceStats);
@@ -228,11 +278,12 @@ export const AttendanceBatchMarker: React.FC = () => {
 
   const [attendanceState, setAttendanceState] = useState<Record<string, { status: AttendanceStatus; remarks: string }>>({});
 
+  const attendanceForRegister = isSadhr ? selectedClassAttendance : attendance;
+
   // Sync attendance state when date, attendance records, or students change
   useEffect(() => {
     setAttendanceState(prev => {
       const nextState: Record<string, { status: AttendanceStatus; remarks: string }> = { ...prev };
-      const attendanceForRegister = isSadhr ? selectedClassAttendance : attendance;
       let changed = false;
       teacherStudents.forEach(s => {
         const rec = attendanceForRegister.find(a => a.studentId === s.id && a.date === selectedDate);
@@ -248,7 +299,7 @@ export const AttendanceBatchMarker: React.FC = () => {
       });
       return changed ? nextState : prev;
     });
-  }, [selectedDate, attendance, selectedClassAttendance, isSadhr, teacherStudents]);
+  }, [selectedDate, attendanceForRegister, teacherStudents]);
 
   const handleStatusChange = (studentId: string, status: AttendanceStatus) => {
     const oldStatus = attendanceState[studentId]?.status || 'PRESENT';
@@ -310,32 +361,60 @@ export const AttendanceBatchMarker: React.FC = () => {
         : `Class ${selectedClass}`;
     setIsApplyingHoliday(true);
     try {
-      // Allow the disabled/loading state to render before updating the full roster.
-      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
-      const updates: Array<{ studentId: string; oldStatus: AttendanceStatus; newStatus: AttendanceStatus }> = [];
+      if (!user?.id) {
+        throw new Error('Authenticated Muallim ID is required to mark holiday');
+      }
+      const targetClassId = isSadhr
+        ? selectedClassAccess?.id
+        : selectedClass !== 'ALL'
+          ? selectedClass
+          : teacherClasses.length === 1
+            ? teacherClasses[0]
+            : undefined;
+      if (!targetClassId) {
+        throw new Error('Class ID is required to mark holiday');
+      }
+
+      const updates = teacherStudents.map((student) => ({
+        studentId: student.id,
+        date: selectedDate,
+        status: 'HOLIDAY' as AttendanceStatus,
+        remarks: attendanceState[student.id]?.remarks || undefined,
+      }));
+
+      await batchMarkAttendance(updates, user.id, targetClassId);
+      const savedRecords = await useAttendanceStore.getState().fetchByDateAndClass(selectedDate, targetClassId);
+      if (isSadhr) {
+        setSelectedClassAttendance(savedRecords);
+        setLoadedAttendanceKey(registerKey);
+      }
+
+      const classesToRefresh = isSadhr
+        ? (selectedClassAccess?.id ? [selectedClassAccess.id] : [])
+        : selectedClass !== 'ALL'
+          ? [selectedClass]
+          : teacherClasses;
+
+      await Promise.all(
+        classesToRefresh.map((clsId) => fetchClassAttendanceStats(clsId, selectedDate))
+      );
+
       setAttendanceState((prev) => {
         const updated = { ...prev };
         teacherStudents.forEach((student) => {
-          const oldStatus = prev[student.id]?.status || 'PRESENT';
-          if (oldStatus !== 'HOLIDAY') {
-            updates.push({ studentId: student.id, oldStatus, newStatus: 'HOLIDAY' });
-          }
           updated[student.id] = {
             status: 'HOLIDAY',
-            remarks: updated[student.id]?.remarks || '',
+            remarks: prev[student.id]?.remarks || '',
           };
         });
         return updated;
       });
-      if (updates.length > 0) {
-        batchUpdateOptimisticAttendanceStats(updates);
-      }
-      setHolidayDraftKey(holidayActionKey);
+      setHolidayDraftKey(null);
       setIsHolidayConfirmationOpen(false);
-      showToast(`Holiday marked for all ${teacherStudents.length} students in ${classLabel}. Save Register to persist.`);
+      showToast(`Holiday saved for all ${teacherStudents.length} students in ${classLabel}.`);
     } catch (error: any) {
       console.error('Failed to mark class attendance as Holiday:', error);
-      showToast(error?.message || 'Failed to mark students as Holiday');
+      showToast(error?.response?.data?.message || error?.message || 'Failed to mark students as Holiday');
     } finally {
       setIsApplyingHoliday(false);
     }
@@ -620,11 +699,16 @@ export const AttendanceBatchMarker: React.FC = () => {
 
                   {/* Dynamic Attendance Badges */}
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    {/* CURRENT MONTH */}
-                    <div className="px-2.5 py-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[11px] font-bold flex items-center gap-1 shadow-2xs">
+                    {/* CURRENT MONTH (Clickable Read-Only Attendance View) */}
+                    <button
+                      type="button"
+                      onClick={() => handleOpenStudentAttendanceDetail(student)}
+                      title="View monthly attendance calendar & backlog details (Read-only)"
+                      className="px-2.5 py-3 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200/70 hover:bg-emerald-100/80 hover:border-emerald-400 active:scale-[0.99] transition-all cursor-pointer text-[11px] font-bold flex items-center gap-1 shadow-2xs focus:outline-none focus:ring-2 focus:ring-[#0F6B50]/30"
+                    >
                       <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-wide">Current Month:</span>
                       <span className="font-extrabold text-emerald-950">{cardStat?.currentMonth || '0/0'}</span>
-                    </div>
+                    </button>
 
                     {/* PREV MONTHS */}
                     <div className="px-2.5 py-3 rounded-xl bg-blue-50 text-blue-900 border border-blue-200/70 text-[11px] font-bold flex items-center gap-1 shadow-2xs">
@@ -753,6 +837,60 @@ export const AttendanceBatchMarker: React.FC = () => {
             isSadhr={isSadhr}
           />
         </React.Suspense>
+      )}
+      {detailModalStudent && (
+        <Modal
+          isOpen={Boolean(detailModalStudent)}
+          onClose={handleCloseStudentAttendanceDetail}
+          title={`${detailModalStudent.name} — Attendance Details`}
+          subtitle={`Class ${detailModalStudent.class} • Adm: ${detailModalStudent.admissionNo} (Read-Only)`}
+          maxWidth="3xl"
+        >
+          {isDetailModalLoading && (
+            <div className="py-12 text-center text-xs text-[#667085] flex flex-col items-center justify-center gap-2">
+              <div className="w-6 h-6 border-2 border-[#0F6B50] border-t-transparent rounded-full animate-spin" />
+              <span>Loading student attendance history...</span>
+            </div>
+          )}
+
+          {!isDetailModalLoading && detailModalError && (
+            <div className="p-6 text-center space-y-3">
+              <p className="text-xs font-semibold text-rose-700">{detailModalError}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => detailModalStudent && void loadStudentAttendanceDetail(detailModalStudent)}
+              >
+                Retry
+              </Button>
+            </div>
+          )}
+
+          {!isDetailModalLoading && !detailModalError && detailModalData && (
+            <React.Suspense
+              fallback={
+                <div className="py-12 text-center text-xs text-[#667085] flex flex-col items-center justify-center gap-2">
+                  <div className="w-6 h-6 border-2 border-[#0F6B50] border-t-transparent rounded-full animate-spin" />
+                  <span>Loading calendar view...</span>
+                </div>
+              }
+            >
+              <StudentAttendanceReadOnlyView
+                student={detailModalStudent}
+                attendanceRecords={detailModalData.records}
+                backlogs={detailModalData.backlogs}
+                attendancePercentage={
+                  studentAttendanceStats[String(detailModalStudent.id || (detailModalStudent as any)._id || '')]?.totalPercent ??
+                  detailModalData.summary?.percentage ??
+                  0
+                }
+                initialMonth={selectedDate.slice(0, 7)}
+                includeCurrentMonth={true}
+                showHeader={false}
+              />
+            </React.Suspense>
+          )}
+        </Modal>
       )}
     </div>
   );
