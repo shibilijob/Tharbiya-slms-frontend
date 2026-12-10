@@ -4,77 +4,79 @@ import { useAttendanceStore } from '../../stores';
 import { parentService } from '../../services/parentService';
 import { Card } from '../../components/common/Card';
 import { EmptyState } from '../../components/feedback/EmptyState';
+import { AttendanceRecord, MonthlyAttendanceBacklogRecord, Student } from '../../types';
 import {
   CalendarCheck2,
   Calendar,
   History,
-  CheckCircle2
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getCalendarMonthCells, getCurrentMonthKey, getLocalDateFromKey, getMonthLabel } from '../../utils/calendar';
 
-export const AttendanceCalendarView: React.FC = () => {
-  const { selectedChildId, getStudentSummary, attendance } = useData();
+export interface StudentAttendanceReadOnlyViewProps {
+  student?: Student | null;
+  attendanceRecords: AttendanceRecord[];
+  backlogs: MonthlyAttendanceBacklogRecord[];
+  attendancePercentage?: number;
+  initialMonth?: string;
+  includeCurrentMonth?: boolean;
+  showHeader?: boolean;
+}
+
+/**
+ * Shared read-only attendance details view (Monthly Backlog summary + Monthly Daily Calendar).
+ * Reused identically by both the Parent Dashboard (AttendanceCalendarView) and the Muallim Dashboard modal.
+ */
+export const StudentAttendanceReadOnlyView: React.FC<StudentAttendanceReadOnlyViewProps> = ({
+  student,
+  attendanceRecords,
+  backlogs,
+  attendancePercentage = 0,
+  initialMonth,
+  includeCurrentMonth = false,
+  showHeader = true,
+}) => {
   const [selectedMonth, setSelectedMonth] = useState('');
-  const [fetchedBacklogs, setFetchedBacklogs] = useState<any[]>([]);
-
-  const summary = getStudentSummary(selectedChildId);
-  const student = summary?.student;
-  const studentId = student?.id;
-  const attendancePercentage = summary?.attendancePercentage ?? 0;
-
-  // Monthly backlog from store
-  const storeBacklogs = useAttendanceStore((s) => s.monthlyBacklog);
-  const studentStoreBacklogs = useMemo(
-    () => (studentId ? storeBacklogs.filter(b => String(b.studentId) === String(studentId)) : []),
-    [storeBacklogs, studentId]
-  );
-
-  // Fallback direct fetch if store backlogs not yet loaded
-  useEffect(() => {
-    if (!studentId) return;
-    let active = true;
-    parentService.getChildAttendanceBacklog(studentId)
-      .then((data) => {
-        if (active && Array.isArray(data)) {
-          setFetchedBacklogs(data);
-        }
-      })
-      .catch((err) => console.warn('Failed to load child attendance backlog:', err));
-    return () => { active = false; };
-  }, [studentId]);
-
-  const activeBacklogs = useMemo(() => {
-    if (studentStoreBacklogs.length > 0) return studentStoreBacklogs;
-    return fetchedBacklogs;
-  }, [studentStoreBacklogs, fetchedBacklogs]);
-
-  const studentAttendance = useMemo(
-    () => (studentId ? attendance.filter(a => String(a.studentId) === String(studentId)) : []),
-    [attendance, studentId]
-  );
 
   const availableMonths = useMemo(() => {
     const currentMonth = getCurrentMonthKey();
     return Array.from(new Set(
-      studentAttendance
+      attendanceRecords
         .map(record => record.date.slice(0, 7))
-        .filter(month => month < currentMonth)
+        .filter(month => includeCurrentMonth || month < currentMonth)
     )).sort((a, b) => b.localeCompare(a));
-  }, [studentAttendance]);
+  }, [attendanceRecords, includeCurrentMonth]);
 
   useEffect(() => {
     if (availableMonths.length === 0) {
       setSelectedMonth('');
       return;
     }
+    if (initialMonth && availableMonths.includes(initialMonth)) {
+      setSelectedMonth((prev) => (prev && availableMonths.includes(prev) ? prev : initialMonth));
+      return;
+    }
     if (!selectedMonth || !availableMonths.includes(selectedMonth)) {
       setSelectedMonth(availableMonths[0]);
     }
-  }, [availableMonths, selectedMonth]);
+  }, [availableMonths, selectedMonth, initialMonth]);
+
+  // Reset selectedMonth when initialMonth or student changes explicitly
+  useEffect(() => {
+    if (initialMonth && availableMonths.includes(initialMonth)) {
+      setSelectedMonth(initialMonth);
+    } else if (availableMonths.length > 0) {
+      setSelectedMonth(availableMonths[0]);
+    } else {
+      setSelectedMonth('');
+    }
+  }, [student?.id, initialMonth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Filter for selected month
-  const monthlyRecords = studentAttendance.filter(a => a.date.startsWith(selectedMonth));
+  const monthlyRecords = useMemo(
+    () => (selectedMonth ? attendanceRecords.filter(a => a.date.startsWith(selectedMonth)) : []),
+    [attendanceRecords, selectedMonth]
+  );
 
   const presentCount = monthlyRecords.filter(r => r.status === 'PRESENT').length;
   const absentCount = monthlyRecords.filter(r => r.status === 'ABSENT').length;
@@ -101,7 +103,7 @@ export const AttendanceCalendarView: React.FC = () => {
     };
   });
 
-  if (!summary || !student) {
+  if (!student) {
     return (
       <EmptyState
         title="No child selected."
@@ -111,32 +113,34 @@ export const AttendanceCalendarView: React.FC = () => {
     );
   }
 
-  const hasBacklogs = activeBacklogs.length > 0;
+  const hasBacklogs = backlogs.length > 0;
   const hasDailyRecords = availableMonths.length > 0;
 
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#E3EAE6] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-[#DDEDE5] text-[#0F6B50]">
-              <CalendarCheck2 className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-[#1F2933]">
-              Attendance Register & Reports
-            </h1>
+      {showHeader && (
+        <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#E3EAE6] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="p-2 rounded-xl bg-[#DDEDE5] text-[#0F6B50]">
+                <CalendarCheck2 className="w-5 h-5" />
+              </span>
+              <h1 className="text-xl sm:text-2xl font-extrabold text-[#1F2933]">
+                Attendance Register &amp; Reports
+              </h1>
+            </div>
+            <p className="text-xs sm:text-sm text-[#667085] mt-1">
+              Attendance history for <strong className="text-[#1F2933]">{student.name}</strong> (Class {student.class || 'not assigned'})
+            </p>
           </div>
-          <p className="text-xs sm:text-sm text-[#667085] mt-1">
-            Attendance history for <strong className="text-[#1F2933]">{student.name}</strong> (Class {student.class || 'not assigned'})
-          </p>
-        </div>
 
-        <div className="bg-[#FAF8F2] px-4 py-3 rounded-2xl border border-[#E3EAE6] text-center sm:text-right">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">Overall Attendance Rate</p>
-          <p className="text-2xl font-black text-[#0F6B50] mt-0.5">{attendancePercentage}%</p>
+          <div className="bg-[#FAF8F2] px-4 py-3 rounded-2xl border border-[#E3EAE6] text-center sm:text-right">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#667085]">Overall Attendance Rate</p>
+            <p className="text-2xl font-black text-[#0F6B50] mt-0.5">{attendancePercentage}%</p>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* MONTHLY ATTENDANCE BACKLOG (PREVIOUS MONTHS) - TEXT/SUMMARY NUMBERS ONLY */}
       {hasBacklogs && (
@@ -156,13 +160,13 @@ export const AttendanceCalendarView: React.FC = () => {
               </div>
             </div>
             <span className="text-xs font-bold text-[#0F6B50] bg-[#DDEDE5] px-3 py-1 rounded-full self-start sm:self-auto">
-              {activeBacklogs.length} Month{activeBacklogs.length === 1 ? '' : 's'} Recorded
+              {backlogs.length} Month{backlogs.length === 1 ? '' : 's'} Recorded
             </span>
           </div>
 
           {/* Simple Clean Summary Cards - NO CALENDAR */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {activeBacklogs.map((b) => {
+            {backlogs.map((b) => {
               const working = Number(b.totalWorkingDays) || 0;
               const attended = Number(b.attendedDays) || 0;
               const pct = working > 0 ? Math.round((attended / working) * 100) : 0;
@@ -203,24 +207,24 @@ export const AttendanceCalendarView: React.FC = () => {
             })}
           </div>
 
-          {activeBacklogs.length > 1 && (
+          {backlogs.length > 1 && (
             <div className="mt-5 pt-4 border-t border-[#E3EAE6] flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-[#667085]">
               <span>
                 Total Backlog Attended:{' '}
                 <strong className="text-[#0F6B50]">
-                  {activeBacklogs.reduce((sum, b) => sum + (Number(b.attendedDays) || 0), 0)}
+                  {backlogs.reduce((sum, b) => sum + (Number(b.attendedDays) || 0), 0)}
                 </strong>{' '}
                 /{' '}
                 <strong className="text-[#1F2933]">
-                  {activeBacklogs.reduce((sum, b) => sum + (Number(b.totalWorkingDays) || 0), 0)} Days
+                  {backlogs.reduce((sum, b) => sum + (Number(b.totalWorkingDays) || 0), 0)} Days
                 </strong>
               </span>
               <span>
                 Backlog Average:{' '}
                 <strong className="text-[#0F6B50]">
                   {(() => {
-                    const totAtt = activeBacklogs.reduce((sum, b) => sum + (Number(b.attendedDays) || 0), 0);
-                    const totWork = activeBacklogs.reduce((sum, b) => sum + (Number(b.totalWorkingDays) || 0), 0);
+                    const totAtt = backlogs.reduce((sum, b) => sum + (Number(b.attendedDays) || 0), 0);
+                    const totWork = backlogs.reduce((sum, b) => sum + (Number(b.totalWorkingDays) || 0), 0);
                     return totWork > 0 ? Math.round((totAtt / totWork) * 100) : 0;
                   })()}%
                 </strong>
@@ -283,7 +287,7 @@ export const AttendanceCalendarView: React.FC = () => {
         {/* Calendar Card */}
         <Card className="p-5 sm:p-6">
         {/* Month Selector */}
-        <div className="flex items-center justify-between mb-6 pb-4 border-b border-[#E3EAE6]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[#E3EAE6]">
           <div className="flex items-center gap-2">
             <Calendar className="w-5 h-5 text-[#0F6B50]" />
             <h3 className="text-base font-bold text-[#1F2933]">
@@ -295,6 +299,7 @@ export const AttendanceCalendarView: React.FC = () => {
             {availableMonths.slice(0, 6).map(month => (
               <button
                 key={month}
+                type="button"
                 onClick={() => setSelectedMonth(month)}
                 className={clsx(
                   "px-3 py-1.5 rounded-xl text-xs font-bold transition-colors",
@@ -381,7 +386,68 @@ export const AttendanceCalendarView: React.FC = () => {
         </Card>
       </>
       )}
-
     </div>
+  );
+};
+
+export const AttendanceCalendarView: React.FC = () => {
+  const { selectedChildId, getStudentSummary, attendance } = useData();
+  const [fetchedBacklogs, setFetchedBacklogs] = useState<any[]>([]);
+
+  const summary = getStudentSummary(selectedChildId);
+  const student = summary?.student;
+  const studentId = student?.id;
+  const attendancePercentage = summary?.attendancePercentage ?? 0;
+
+  // Monthly backlog from store
+  const storeBacklogs = useAttendanceStore((s) => s.monthlyBacklog);
+  const studentStoreBacklogs = useMemo(
+    () => (studentId ? storeBacklogs.filter(b => String(b.studentId) === String(studentId)) : []),
+    [storeBacklogs, studentId]
+  );
+
+  // Fallback direct fetch if store backlogs not yet loaded
+  useEffect(() => {
+    if (!studentId) return;
+    let active = true;
+    parentService.getChildAttendanceBacklog(studentId)
+      .then((data) => {
+        if (active && Array.isArray(data)) {
+          setFetchedBacklogs(data);
+        }
+      })
+      .catch((err) => console.warn('Failed to load child attendance backlog:', err));
+    return () => { active = false; };
+  }, [studentId]);
+
+  const activeBacklogs = useMemo(() => {
+    if (studentStoreBacklogs.length > 0) return studentStoreBacklogs;
+    return fetchedBacklogs;
+  }, [studentStoreBacklogs, fetchedBacklogs]);
+
+  const studentAttendance = useMemo(
+    () => (studentId ? attendance.filter(a => String(a.studentId) === String(studentId)) : []),
+    [attendance, studentId]
+  );
+
+  if (!summary || !student) {
+    return (
+      <EmptyState
+        title="No child selected."
+        description="Select an enrolled child to view completed attendance reports."
+        icon={<CalendarCheck2 className="w-7 h-7" />}
+      />
+    );
+  }
+
+  return (
+    <StudentAttendanceReadOnlyView
+      student={student}
+      attendanceRecords={studentAttendance}
+      backlogs={activeBacklogs}
+      attendancePercentage={attendancePercentage}
+      includeCurrentMonth={false}
+      showHeader={true}
+    />
   );
 };
