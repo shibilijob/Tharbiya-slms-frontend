@@ -108,6 +108,14 @@ export const MyAttendanceView: React.FC = () => {
       );
     }
 
+    if (status === 'DL') {
+      return (
+        <span className="inline-block px-2.5 py-1 rounded-lg text-xs font-bold text-cyan-900 bg-cyan-50 border border-cyan-300">
+          DL (Duty Leave)
+        </span>
+      );
+    }
+
     if (status === 'HPL') {
       return (
         <span className="inline-block px-2.5 py-1 rounded-lg text-xs font-bold text-amber-900 bg-amber-50 border border-amber-300">
@@ -253,9 +261,9 @@ export const MyAttendanceView: React.FC = () => {
         </div>
       )}
 
-      {/* Monthly Attendance Summary KPI Grid (7 metric cards) */}
+      {/* Monthly Attendance Summary KPI Grid (8 metric cards) */}
       {stats && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 items-stretch">
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2.5 items-stretch">
           {/* Scheduled */}
           <div className="bg-white p-3.5 rounded-2xl border border-[#E3EAE6] text-center shadow-xs flex flex-col justify-between">
             <div>
@@ -305,6 +313,32 @@ export const MyAttendanceView: React.FC = () => {
                 {formatLeaveDays(
                   stats.cumulativeClDayEquivalent ?? stats.clDayEquivalent,
                   stats.cumulativeClShifts ?? stats.clShifts
+                )} Days
+              </span>
+            </div>
+          </div>
+
+          {/* Duty Leave (DL) */}
+          <div className="bg-cyan-50/70 p-3.5 rounded-2xl border border-cyan-200 text-center shadow-xs flex flex-col justify-between">
+            <div>
+              <span className="text-[10px] font-bold text-cyan-800 uppercase tracking-wider block">
+                Duty Leave
+              </span>
+              <span className="text-xl sm:text-2xl font-black text-cyan-900 mt-1 block">
+                {formatLeaveDays(stats.dlDayEquivalent ?? 0, stats.dlShifts ?? 0)}
+              </span>
+              <span className="text-[10px] text-cyan-700 font-semibold block">
+                This Month
+              </span>
+            </div>
+            <div className="mt-2.5 pt-2 border-t border-cyan-200/70">
+              <span className="text-[9px] font-bold text-cyan-800/80 uppercase tracking-wider block">
+                Total Till {data?.monthName || 'Month'}
+              </span>
+              <span className="text-xs sm:text-sm font-black text-cyan-950 mt-0.5 block">
+                {formatLeaveDays(
+                  stats.cumulativeDlDayEquivalent ?? stats.dlDayEquivalent ?? 0,
+                  stats.cumulativeDlShifts ?? stats.dlShifts ?? 0
                 )} Days
               </span>
             </div>

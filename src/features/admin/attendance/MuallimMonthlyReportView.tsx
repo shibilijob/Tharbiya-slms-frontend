@@ -98,7 +98,7 @@ export const MuallimMonthlyReportView: React.FC = () => {
     summaries.forEach((s) => {
       sumPct += s.stats.attendancePercentage;
       totalPresentEq += s.stats.presentDayEquivalent;
-      totalLeavesCount += s.stats.clShifts + s.stats.hplShifts + s.stats.llpShifts;
+      totalLeavesCount += s.stats.clShifts + (s.stats.dlShifts ?? 0) + s.stats.hplShifts + s.stats.llpShifts;
       totalHolidaysCount += s.stats.holidayShifts;
     });
 
@@ -297,7 +297,7 @@ export const MuallimMonthlyReportView: React.FC = () => {
           </span>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-1.5">
             <span className="text-xl sm:text-2xl font-black text-amber-700">{aggregates.totalLeaves}</span>
-            <span className="text-[11px] sm:text-xs text-[#667085] font-medium">shifts (CL+HPL+LLP)</span>
+            <span className="text-[11px] sm:text-xs text-[#667085] font-medium">shifts (CL+DL+HPL+LLP)</span>
           </div>
         </div>
       </div>
@@ -351,7 +351,7 @@ export const MuallimMonthlyReportView: React.FC = () => {
         ) : (
           !isLoadingMonthly && (
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[960px]">
+              <table className="w-full text-left border-collapse min-w-[1040px]">
                 <thead>
                   <tr className="bg-[#084C3A] text-white border-b border-[#0F6B50] text-xs font-extrabold uppercase tracking-wider">
                     <th className="py-3.5 px-4 sticky left-0 bg-[#084C3A] z-10 w-[220px] shadow-[2px_0_5px_rgba(0,0,0,0.1)]">
@@ -360,6 +360,7 @@ export const MuallimMonthlyReportView: React.FC = () => {
                     <th className="py-3.5 px-3 text-center">Scheduled</th>
                     <th className="py-3.5 px-3 text-center">Present (Shifts / Days)</th>
                     <th className="py-3.5 px-3 text-center">CL</th>
+                    <th className="py-3.5 px-3 text-center">DL</th>
                     <th className="py-3.5 px-3 text-center">HPL</th>
                     <th className="py-3.5 px-3 text-center">LLP</th>
                     <th className="py-3.5 px-3 text-center">Holiday</th>
@@ -419,6 +420,17 @@ export const MuallimMonthlyReportView: React.FC = () => {
                           {stats.clShifts > 0 ? (
                             <span className="font-bold text-blue-700">
                               {stats.clShifts} ({stats.clDayEquivalent} d)
+                            </span>
+                          ) : (
+                            <span className="text-[#667085]">-</span>
+                          )}
+                        </td>
+
+                        {/* DL */}
+                        <td className="py-3 px-3 text-center">
+                          {(stats.dlShifts ?? 0) > 0 ? (
+                            <span className="font-bold text-cyan-700">
+                              {stats.dlShifts} ({stats.dlDayEquivalent ?? 0} d)
                             </span>
                           ) : (
                             <span className="text-[#667085]">-</span>

@@ -10,6 +10,7 @@ import { TeacherUser } from '../../../types';
 import {
   MUALLIM_SHIFTS,
   MUALLIM_ATTENDANCE_STATUSES,
+  SHIFT_STATUS_SELECT_CLASSES,
   STATUS_OPTIONS,
   MuallimShiftId,
   MuallimAttendanceStatusType,
@@ -546,12 +547,30 @@ export const MuallimAttendanceView: React.FC = () => {
                           3/3 Present
                         </span>
                       );
+                    } else if (
+                      shifts.SHIFT_1 === 'DL' &&
+                      shifts.SHIFT_2 === 'DL' &&
+                      shifts.SHIFT_3 === 'DL'
+                    ) {
+                      summaryBadge = (
+                        <span className="text-[10px] font-bold text-cyan-800 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded-full">
+                          3/3 DL
+                        </span>
+                      );
                     } else {
                       const presentCount = recordedStatuses.filter((s) => s === 'PRESENT').length;
+                      const dlCount = recordedStatuses.filter((s) => s === 'DL').length;
                       summaryBadge = (
-                        <span className="text-[10px] font-semibold text-[#1F2933] bg-[#DDEDE5]/40 px-2 py-0.5 rounded-full">
-                          {presentCount}/3 Present
-                        </span>
+                        <div className="flex flex-wrap items-center justify-center gap-1">
+                          <span className="text-[10px] font-semibold text-[#1F2933] bg-[#DDEDE5]/40 px-2 py-0.5 rounded-full">
+                            {presentCount}/3 Present
+                          </span>
+                          {dlCount > 0 && (
+                            <span className="text-[10px] font-bold text-cyan-800 bg-cyan-50 border border-cyan-200 px-2 py-0.5 rounded-full">
+                              {dlCount} DL
+                            </span>
+                          )}
+                        </div>
                       );
                     }
 
@@ -602,17 +621,7 @@ export const MuallimAttendanceView: React.FC = () => {
                                   )
                                 }
                                 className={`w-full text-xs font-bold px-2.5 py-1.5 rounded-xl border transition-all focus:outline-none focus:ring-2 focus:ring-[#0F6B50]/30 ${
-                                  currentStatus === 'PRESENT'
-                                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                                    : currentStatus === 'CL'
-                                    ? 'bg-blue-50 text-blue-900 border-blue-300'
-                                    : currentStatus === 'HPL'
-                                    ? 'bg-amber-50 text-amber-900 border-amber-300'
-                                    : currentStatus === 'LLP'
-                                    ? 'bg-rose-50 text-rose-900 border-rose-300'
-                                    : currentStatus === 'HOLIDAY'
-                                    ? 'bg-purple-50 text-purple-900 border-purple-300'
-                                    : 'bg-white text-[#667085] border-[#E3EAE6]'
+                                  SHIFT_STATUS_SELECT_CLASSES[currentStatus] || SHIFT_STATUS_SELECT_CLASSES['']
                                 }`}
                               >
                                 {STATUS_OPTIONS.map((opt) => (
