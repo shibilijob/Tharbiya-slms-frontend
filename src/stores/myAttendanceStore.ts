@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { MyAttendanceData } from '../types';
 import { myAttendanceService } from '../services/myAttendanceService';
+import { queryClient, STALE_TIMES } from '../lib/queryClient';
+import { queryKeys } from '../lib/queryKeys';
 
 interface MyAttendanceState {
   selectedYear: number;
@@ -11,7 +13,7 @@ interface MyAttendanceState {
   error: string | null;
 
   setSelectedYearMonth: (year: number, month: number) => void;
-  fetchMyAttendance: (year?: number, month?: number) => Promise<void>;
+  fetchMyAttendance: (year?: number, month?: number, force?: boolean) => Promise<void>;
   downloadPdf: (year?: number, month?: number) => Promise<void>;
   clearError: () => void;
   reset: () => void;
@@ -30,13 +32,21 @@ export const useMyAttendanceStore = create<MyAttendanceState>((set, get) => ({
     get().fetchMyAttendance(year, month);
   },
 
-  fetchMyAttendance: async (yearParam?: number, monthParam?: number) => {
+  fetchMyAttendance: async (yearParam?: number, monthParam?: number, force = false) => {
     const year = yearParam || get().selectedYear;
     const month = monthParam || get().selectedMonth;
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.myAttendance.monthly(year, month);
+    if (force) {
+      await queryClient.invalidateQueries({ queryKey });
+    }
+    if (!queryClient.getQueryData(queryKey)) set({ isLoading: true, error: null });
 
     try {
-      const data = await myAttendanceService.getMyAttendance(year, month);
+      const data = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => myAttendanceService.getMyAttendance(year, month),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       set({
         data,
         isLoading: false,

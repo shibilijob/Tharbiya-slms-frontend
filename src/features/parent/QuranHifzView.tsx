@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Award, BookOpenCheck, CalendarDays } from 'lucide-react';
 import { Card } from '../../components/common/Card';
 import { Badge } from '../../components/common/Badge';
 import { useData } from '../../context/DataContext';
-import parentService, { type ChildHifzResponse } from '../../services/parentService';
+import { type ChildHifzResponse } from '../../services/parentService';
+import { useParentHifzQuery } from '../../hooks/useAppQueries';
 import { formatDate } from '../../utils/formatters';
 
 type AyahState = 'completed' | 'targeted' | 'idle';
@@ -33,43 +34,13 @@ const getTargetedAyahs = (target: ChildHifzResponse['targets'][number]['target']
 
 export const QuranHifzView: React.FC = () => {
   const { selectedChildId, getStudentSummary } = useData();
-  const [hifzData, setHifzData] = useState<ChildHifzResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
+  const {
+    data: hifzData = null,
+    isLoading,
+    error: queryError,
+  } = useParentHifzQuery(selectedChildId);
+  const error = queryError ? ((queryError as any)?.message || 'Failed to load Hifz progress') : '';
   const summary = getStudentSummary(selectedChildId);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadHifz = async () => {
-      if (!selectedChildId) {
-        setHifzData(null);
-        return;
-      }
-
-      setIsLoading(true);
-      setError('');
-      try {
-        const data = await parentService.getChildHifz(selectedChildId);
-        if (!cancelled) {
-          setHifzData(data);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          setHifzData(null);
-          setError(err?.message || 'Failed to load Hifz progress');
-        }
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    };
-
-    loadHifz();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedChildId]);
 
   const totals = useMemo(() => {
     const allTargets = hifzData?.targets || [];

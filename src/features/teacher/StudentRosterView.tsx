@@ -17,12 +17,9 @@ import {
   Edit2,
   AlertCircle
 } from 'lucide-react';
-import { useClassStore } from '../../stores';
 import { Link, useSearchParams } from 'react-router-dom';
-import { muallimService } from '../../services/muallimService';
-import { mapBackendStudentToFrontend } from '../../services/studentService';
 import { sortStudentsByRollNumber } from '../../utils/studentSorting';
-import { classService, ClassAccessItem } from '../../services/classService';
+import { EMPTY_STUDENTS, useClassAccessListQuery, useClassRosterQuery } from '../../hooks/useAppQueries';
 
 export const StudentRosterView: React.FC = () => {
   const { students, updateStudentRollNumber } = useData();
@@ -52,11 +49,8 @@ export const StudentRosterView: React.FC = () => {
     }
   }, [isSadhr, queryClassId, storedClassId, setSearchParams]);
 
-  const [classAccessList, setClassAccessList] = useState<ClassAccessItem[]>([]);
-  const [classAccessLoaded, setClassAccessLoaded] = useState(!isSadhr);
-  const [selectedClassStudents, setSelectedClassStudents] = useState<Student[]>([]);
-  const [isLoadingStudents, setIsLoadingStudents] = useState(false);
-  const [rosterError, setRosterError] = useState<string | null>(null);
+  const { classAccessList, teacherClasses: teacherAssignedClasses, isSuccess: classAccessQueryLoaded } = useClassAccessListQuery(user);
+  const classAccessLoaded = !isSadhr || classAccessQueryLoaded;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedClass, setSelectedClass] = useState('ALL');
@@ -66,31 +60,6 @@ export const StudentRosterView: React.FC = () => {
   const [rollInput, setRollInput] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
   const [isSavingRoll, setIsSavingRoll] = useState(false);
-
-  const teacherAssignedClasses = useClassStore((s) => s.teacherAssignedClasses);
-  const fetchAssignedClassesForTeacher = useClassStore((s) => s.fetchAssignedClassesForTeacher);
-
-  React.useEffect(() => {
-    if (user) {
-      fetchAssignedClassesForTeacher(user);
-    }
-  }, [user, fetchAssignedClassesForTeacher]);
-
-  // Load class access list for Sadhr to resolve class name / ObjectId
-  React.useEffect(() => {
-    if (!isSadhr) return;
-    let active = true;
-    setClassAccessLoaded(false);
-    classService.getClassAccessList().then((items) => {
-      if (!active) return;
-      setClassAccessList(items);
-      setClassAccessLoaded(true);
-    }).catch((err) => {
-      console.error('Failed to load class access list:', err);
-      if (active) setClassAccessLoaded(true);
-    });
-    return () => { active = false; };
-  }, [isSadhr]);
 
   const selectedClassAccess = useMemo(() => {
     if (!isSadhr || !effectiveClassId) return null;
@@ -111,41 +80,29 @@ export const StudentRosterView: React.FC = () => {
     return '';
   }, [selectedClassAccess, effectiveClassId]);
 
-  // Fetch class students for Sadhr Muallim
-  React.useEffect(() => {
-    if (!isSadhr) return;
-    if (!effectiveClassId) {
-      setSelectedClassStudents([]);
-      setIsLoadingStudents(false);
-      setRosterError(null);
-      return;
-    }
-
-    let active = true;
-    setIsLoadingStudents(true);
-    setRosterError(null);
-
-    const targetClassId = selectedClassAccess?.id || effectiveClassId;
-    muallimService.getClassRoster(targetClassId).then((response: any) => {
-      if (!active) return;
-      const rows = Array.isArray(response?.data)
-        ? response.data
-        : (Array.isArray(response) ? response : (Array.isArray(response?.data?.data) ? response.data.data : []));
-      const className = displayClassName || (selectedClassAccess?.name ? selectedClassAccess.name.replace(/^Class\s*/i, '').trim() : '');
-      const mapped = rows.map((row: any) => mapBackendStudentToFrontend(row, className));
-      setSelectedClassStudents(mapped);
-      setIsLoadingStudents(false);
-    }).catch((error: any) => {
-      console.error('Failed to load selected class roster:', error);
-      if (active) {
-        setSelectedClassStudents([]);
-        setRosterError(error?.response?.data?.message || 'This class roster could not be loaded or you are not authorized to view it.');
-        setIsLoadingStudents(false);
-      }
-    });
-
-    return () => { active = false; };
-  }, [isSadhr, effectiveClassId, selectedClassAccess, displayClassName]);
+  const targetClassId = selectedClassAccess?.id || effectiveClassId;
+  const {
+    data: queriedClassStudents = EMPTY_STUDENTS,
+    isLoading: isLoadingStudents,
+    error: rosterQueryError,
+  } = useClassRosterQuery(
+    targetClassId,
+    isSadhr && Boolean(effectiveClassId),
+    displayClassName
+  );
+  const rosterError = rosterQueryError
+    ? ((rosterQueryError as any)?.response?.data?.message || 'This class roster could not be loaded or you are not authorized to view it.')
+    : null;
+  const [rollOverrides, setRollOverrides] = useState<Record<string, number | null>>({});
+  const selectedClassStudents = useMemo(
+    () =>
+      queriedClassStudents.map((s) =>
+        Object.prototype.hasOwnProperty.call(rollOverrides, s.id)
+          ? { ...s, rollNumber: rollOverrides[s.id] }
+          : s
+      ),
+    [queriedClassStudents, rollOverrides]
+  );
 
   // Dynamic assigned classes for this Muallim
   const teacherUser = user as any;
@@ -238,10 +195,8 @@ export const StudentRosterView: React.FC = () => {
     setModalError(null);
 
     try {
-      const updated = await updateStudentRollNumber(modalStudent.id, num);
-      setSelectedClassStudents((prev) =>
-        prev.map((s) => (s.id === modalStudent.id ? (updated ? { ...s, ...updated, rollNumber: num } : { ...s, rollNumber: num }) : s))
-      );
+      await updateStudentRollNumber(modalStudent.id, num);
+      setRollOverrides((prev) => ({ ...prev, [modalStudent.id]: num }));
       showToast(`Roll Number ${num} assigned to ${modalStudent.name}`);
       setModalStudent(null);
     } catch (err: any) {
@@ -258,10 +213,8 @@ export const StudentRosterView: React.FC = () => {
     setModalError(null);
 
     try {
-      const updated = await updateStudentRollNumber(modalStudent.id, null);
-      setSelectedClassStudents((prev) =>
-        prev.map((s) => (s.id === modalStudent.id ? (updated ? { ...s, ...updated, rollNumber: null } : { ...s, rollNumber: null }) : s))
-      );
+      await updateStudentRollNumber(modalStudent.id, null);
+      setRollOverrides((prev) => ({ ...prev, [modalStudent.id]: null }));
       showToast(`Roll Number cleared for ${modalStudent.name}`);
       setModalStudent(null);
     } catch (err: any) {

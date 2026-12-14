@@ -8,6 +8,8 @@ import {
   muallimAttendanceService,
   MonthlyReportResponse,
 } from '../services/muallimAttendanceService';
+import { queryClient, STALE_TIMES } from '../lib/queryClient';
+import { queryKeys } from '../lib/queryKeys';
 
 const getTodayDateStr = () => {
   const d = new Date();
@@ -40,7 +42,7 @@ interface MuallimAttendanceState {
 
   // Actions
   setSelectedDate: (date: string) => void;
-  fetchDailyAttendance: (date?: string) => Promise<void>;
+  fetchDailyAttendance: (date?: string, force?: boolean) => Promise<void>;
   setShiftStatus: (
     userId: string,
     shiftId: MuallimShiftId,
@@ -66,7 +68,7 @@ interface MuallimAttendanceState {
 
   // Monthly Actions
   setSelectedYearMonth: (year: number, month: number) => void;
-  fetchMonthlyReport: (year?: number, month?: number) => Promise<void>;
+  fetchMonthlyReport: (year?: number, month?: number, force?: boolean) => Promise<void>;
   downloadPdf: (year?: number, month?: number, userId?: string) => Promise<void>;
 
   clearError: () => void;
@@ -95,12 +97,25 @@ export const useMuallimAttendanceStore = create<MuallimAttendanceState>((set, ge
     get().fetchDailyAttendance(selectedDate);
   },
 
-  fetchDailyAttendance: async (dateParam?: string) => {
+  fetchDailyAttendance: async (dateParam?: string, force = false) => {
     const targetDate = dateParam || get().selectedDate;
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.muallimAttendance.daily(targetDate);
+    if (force) {
+      await queryClient.invalidateQueries({ queryKey });
+    }
+    const hasCache = Boolean(queryClient.getQueryData(queryKey));
+    if (!hasCache) set({ isLoading: true, error: null });
 
     try {
-      const res = await muallimAttendanceService.getDailyAttendance(targetDate);
+      const res = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => muallimAttendanceService.getDailyAttendance(targetDate),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
+      if (!force && get().isDirty && res.date === get().selectedDate && get().muallims.length > 0) {
+        set({ isLoading: false });
+        return;
+      }
       const muallims = res.muallims || [];
       const records = res.records || [];
 
@@ -267,7 +282,9 @@ export const useMuallimAttendanceStore = create<MuallimAttendanceState>((set, ge
         holidayReason,
         remarks
       );
-      await get().fetchDailyAttendance(selectedDate);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.muallimAttendance.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.myAttendance.all });
+      await get().fetchDailyAttendance(selectedDate, true);
       set({ isSaving: false });
     } catch (err: any) {
       set({
@@ -291,7 +308,9 @@ export const useMuallimAttendanceStore = create<MuallimAttendanceState>((set, ge
         holidayReason,
         remarks
       );
-      await get().fetchDailyAttendance(selectedDate);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.muallimAttendance.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.myAttendance.all });
+      await get().fetchDailyAttendance(selectedDate, true);
       set({ isSaving: false });
     } catch (err: any) {
       set({
@@ -333,7 +352,9 @@ export const useMuallimAttendanceStore = create<MuallimAttendanceState>((set, ge
 
     try {
       await muallimAttendanceService.saveBulkAttendance(selectedDate, records);
-      await get().fetchDailyAttendance(selectedDate);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.muallimAttendance.all });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.myAttendance.all });
+      await get().fetchDailyAttendance(selectedDate, true);
       set({ isSaving: false, isDirty: false });
     } catch (err: any) {
       set({
@@ -349,13 +370,22 @@ export const useMuallimAttendanceStore = create<MuallimAttendanceState>((set, ge
     get().fetchMonthlyReport(year, month);
   },
 
-  fetchMonthlyReport: async (yearParam?: number, monthParam?: number) => {
+  fetchMonthlyReport: async (yearParam?: number, monthParam?: number, force = false) => {
     const y = yearParam || get().selectedYear;
     const m = monthParam || get().selectedMonth;
-    set({ isLoadingMonthly: true, error: null });
+    const queryKey = queryKeys.muallimAttendance.monthly(y, m);
+    if (force) {
+      await queryClient.invalidateQueries({ queryKey });
+    }
+    const hasCache = Boolean(queryClient.getQueryData(queryKey));
+    if (!hasCache) set({ isLoadingMonthly: true, error: null });
 
     try {
-      const report = await muallimAttendanceService.getMonthlyReport(y, m);
+      const report = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => muallimAttendanceService.getMonthlyReport(y, m),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       set({
         monthlyReport: report,
         isLoadingMonthly: false,

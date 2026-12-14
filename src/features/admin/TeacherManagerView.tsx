@@ -11,7 +11,9 @@ import { ConfirmationDialog } from '../../components/feedback/ConfirmationDialog
 import { TeacherUser } from '../../types';
 import { useNotifications } from '../../context/NotificationContext';
 import { api } from '../../lib/axios';
-import { useClassStore } from '../../stores';
+import { queryClient } from '../../lib/queryClient';
+import { invalidateClassCaches, queryKeys } from '../../lib/queryKeys';
+import { EMPTY_CLASS_ITEMS, EMPTY_TEACHERS, useSadhrClassesQuery, useSadhrMuallimsQuery } from '../../hooks/useAppQueries';
 import {
   Users,
   Plus,
@@ -26,8 +28,13 @@ import {
   CalendarCheck,
   FileSpreadsheet,
 } from 'lucide-react';
-import { MuallimAttendanceView } from './attendance/MuallimAttendanceView';
-import { MuallimMonthlyReportView } from './attendance/MuallimMonthlyReportView';
+
+const MuallimAttendanceView = React.lazy(() =>
+  import('./attendance/MuallimAttendanceView').then((m) => ({ default: m.MuallimAttendanceView }))
+);
+const MuallimMonthlyReportView = React.lazy(() =>
+  import('./attendance/MuallimMonthlyReportView').then((m) => ({ default: m.MuallimMonthlyReportView }))
+);
 
 export const TeacherManagerView: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -37,8 +44,6 @@ export const TeacherManagerView: React.FC = () => {
     setSearchParams({ tab: tabId });
   };
 
-  const [teachersList, setTeachersList] = useState<TeacherUser[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modal State
@@ -57,9 +62,14 @@ export const TeacherManagerView: React.FC = () => {
   const [selectedClasses, setSelectedClasses] = useState<string[]>([]);
 
   const { showToast } = useNotifications();
-  const classesList = useClassStore((s) => s.classes);
-  const isClassLoading = useClassStore((s) => s.isLoading);
-  const fetchClasses = useClassStore((s) => s.fetchClasses);
+  const {
+    data: teachersList = EMPTY_TEACHERS,
+    isLoading: isTeachersLoading,
+    isFetching: isTeachersFetching,
+    refetch: refetchTeachers,
+  } = useSadhrMuallimsQuery();
+  const { data: classesList = EMPTY_CLASS_ITEMS, isLoading: isClassLoading } = useSadhrClassesQuery();
+  const isLoading = isTeachersLoading || isTeachersFetching;
 
   const getClassValue = (className: string) => className.replace(/^Class\s*/i, '').trim();
 
@@ -74,37 +84,9 @@ export const TeacherManagerView: React.FC = () => {
   });
 
   const loadTeachers = async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.get<any>('/sadhr/muallims');
-      const rawData = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-      if (Array.isArray(rawData)) {
-        setTeachersList(
-          rawData.map((t: any) => ({
-            id: t.id || t._id,
-            name: t.name,
-            phone: t.phone,
-            email: t.email,
-            role: t.role || 'MUALLIM',
-            designation: t.designation || (t.role === 'SADHR_MUALLIM' ? 'Sadhr Muallim' : 'Muallim'),
-            assignedClasses: t.assignedClasses || [],
-            madrasaName: 'Darunnajath Mundambra',
-          }))
-        );
-      }
-    } catch (err: any) {
-      console.error('Failed to fetch muallims:', err);
-    } finally {
-      setIsLoading(false);
-    }
+    await queryClient.invalidateQueries({ queryKey: queryKeys.faculty.all });
+    await refetchTeachers();
   };
-
-  useEffect(() => {
-    loadTeachers();
-    fetchClasses().catch((err: any) => {
-      showToast(err?.response?.data?.message || err?.message || 'Failed to load classes.');
-    });
-  }, [fetchClasses]);
 
   const handleOpenAdd = () => {
     setEditingTeacher(null);
@@ -157,7 +139,10 @@ export const TeacherManagerView: React.FC = () => {
     try {
       await api.delete(`/sadhr/muallims/${deletingTeacherId}`);
       showToast('✓ Usthad removed and archived successfully.');
-      setTeachersList((prev) => prev.filter((t) => t.id !== deletingTeacherId));
+      queryClient.setQueryData<TeacherUser[]>(queryKeys.faculty.sadhr(), (prev) =>
+        (prev || []).filter((t) => t.id !== deletingTeacherId)
+      );
+      invalidateClassCaches();
     } catch (err: any) {
       showToast(err?.message || 'Failed to remove Usthad record.');
     } finally {
@@ -220,6 +205,7 @@ export const TeacherManagerView: React.FC = () => {
       }
 
       setIsModalOpen(false);
+      invalidateClassCaches();
       await loadTeachers();
     } catch (err: any) {
       setFormError(err?.response?.data?.message || err?.message || 'Failed to save Usthad record.');
@@ -309,10 +295,18 @@ export const TeacherManagerView: React.FC = () => {
       </div>
 
       {/* Tab 1: Shift Attendance */}
-      {currentTab === 'attendance' && <MuallimAttendanceView />}
+      {currentTab === 'attendance' && (
+        <React.Suspense fallback={<div className="py-12 text-center text-xs text-[#667085]">Loading attendance register...</div>}>
+          <MuallimAttendanceView />
+        </React.Suspense>
+      )}
 
       {/* Tab 2: Monthly Report */}
-      {currentTab === 'monthly' && <MuallimMonthlyReportView />}
+      {currentTab === 'monthly' && (
+        <React.Suspense fallback={<div className="py-12 text-center text-xs text-[#667085]">Loading monthly report...</div>}>
+          <MuallimMonthlyReportView />
+        </React.Suspense>
+      )}
 
       {/* Tab 3: Muallim Directory */}
       {currentTab === 'directory' && (

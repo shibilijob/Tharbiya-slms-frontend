@@ -20,6 +20,7 @@ import { Toast } from '../feedback/Toast';
 import { Logo } from '../common/Logo';
 import { PageLoadingFallback } from '../common/LoadingFallback';
 import { SeoHead } from '../seo/SeoHead';
+import { prefetchAdminRoute } from '../../hooks/useAppQueries';
 
 export const AdminLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -135,6 +136,8 @@ export const AdminLayout: React.FC = () => {
                   <Link
                     key={item.path}
                     to={item.path}
+                    onMouseEnter={() => prefetchAdminRoute(item.path)}
+                    onFocus={() => prefetchAdminRoute(item.path)}
                     className={clsx(
                       "flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition-all",
                       isActive

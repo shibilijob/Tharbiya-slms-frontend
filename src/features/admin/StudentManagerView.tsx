@@ -25,6 +25,13 @@ import {
 } from 'lucide-react';
 import { formatDate } from '../../utils/formatters';
 import { sortStudentsByRollNumber } from '../../utils/studentSorting';
+import {
+  EMPTY_CLASS_ITEMS,
+  EMPTY_PARENTS,
+  useAllSadhrStudentsQuery,
+  useSadhrClassesQuery,
+  useSadhrParentsQuery,
+} from '../../hooks/useAppQueries';
 
 const PAGE_SIZE = 20;
 
@@ -54,95 +61,42 @@ export const StudentManagerView: React.FC = () => {
   const [selectedClass, setSelectedClass] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [currentPage, setCurrentPage] = useState(1);
-  const [students, setStudents] = useState<Student[]>(contextStudents);
 
-  // Dynamic dropdown data from backend
-  const [parentsList, setParentsList] = useState<ParentOption[]>([]);
-  const [classesList, setClassesList] = useState<ClassOption[]>([]);
+  const { data: rawParents = EMPTY_PARENTS } = useSadhrParentsQuery();
+  const { data: rawClasses = EMPTY_CLASS_ITEMS } = useSadhrClassesQuery();
+  const { data: queriedStudents } = useAllSadhrStudentsQuery({
+    classId: selectedClass !== 'ALL' ? selectedClass : undefined,
+    status: selectedStatus !== 'ALL' ? selectedStatus : undefined,
+  });
 
-  // Load parents and classes from the database
-  const loadDropdownData = async () => {
-    try {
-      // 1. Parents
-      api.get<any>('/sadhr/parents').then((res) => {
-        const raw = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-        if (Array.isArray(raw) && raw.length > 0) {
-          setParentsList(
-            raw.map((p: any) => ({
-              id: p.id || p._id,
-              name: p.name,
-              phone: p.phone,
-              email: p.email,
-            }))
-          );
-        }
-      }).catch(() => {});
+  const [students, setStudents] = useState<Student[]>(queriedStudents ?? contextStudents);
 
-      // 2. Classes
-      api.get<any>('/sadhr/classes').then((res) => {
-        const raw = Array.isArray(res.data) ? res.data : (res.data?.data || []);
-        if (Array.isArray(raw) && raw.length > 0) {
-          const sorted = [...raw].sort((a: any, b: any) =>
-            a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
-          );
-          setClassesList(
-            sorted.map((c: any) => ({
-              id: c.id || c._id,
-              name: c.name,
-            }))
-          );
-        }
-      }).catch(() => {});
-    } catch (err) {
-      console.error('Failed to load dropdown data:', err);
+  useEffect(() => {
+    if (queriedStudents) {
+      setStudents(queriedStudents);
+    } else if (contextStudents.length > 0 && students.length === 0) {
+      setStudents(contextStudents);
     }
-  };
+  }, [queriedStudents, contextStudents]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    loadDropdownData();
-  }, []);
+  const parentsList = React.useMemo<ParentOption[]>(
+    () =>
+      rawParents.map((p: any) => ({
+        id: p.id,
+        name: p.name,
+        phone: p.phone,
+        email: p.email,
+      })),
+    [rawParents]
+  );
 
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadStudents = async () => {
-      try {
-        const fetchedStudents: Student[] = [];
-        const classId = selectedClass !== 'ALL' ? selectedClass : undefined;
-        const status = selectedStatus !== 'ALL' ? selectedStatus : undefined;
-        let page = 1;
-        let hasNextPage = true;
-
-        while (hasNextPage) {
-          const result = await studentService.getPaginated({
-            page,
-            limit: 1000,
-            classId,
-            status,
-          });
-
-          fetchedStudents.push(...result.students);
-          hasNextPage = result.pagination.hasNextPage;
-          page += 1;
-        }
-
-        if (!cancelled) {
-          setStudents(fetchedStudents);
-        }
-      } catch (err) {
-        console.error('Failed to load students:', err);
-        if (!cancelled) {
-          setStudents(contextStudents);
-        }
-      }
-    };
-
-    loadStudents();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [contextStudents, selectedClass, selectedStatus]);
+  const classesList = React.useMemo<ClassOption[]>(
+    () =>
+      [...rawClasses]
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+        .map((c) => ({ id: c.id, name: c.name })),
+    [rawClasses]
+  );
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);

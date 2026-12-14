@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import { MadrasaDay, TimetablePeriod } from '../types';
 import { timetableService } from '../services/timetableService';
+import { queryClient, STALE_TIMES } from '../lib/queryClient';
+import { queryKeys } from '../lib/queryKeys';
 
 interface TimetableState {
   classSchedule: Record<MadrasaDay, TimetablePeriod[]>;
@@ -51,9 +53,14 @@ export const useTimetableStore = create<TimetableState>((set, get) => ({
 
   fetchSchedule: async (classId?: string) => {
     const targetClass = classId || get().currentClass || '5';
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.timetable.byClass(targetClass);
+    if (!queryClient.getQueryData(queryKey)) set({ isLoading: true, error: null });
     try {
-      const apiSchedule = await timetableService.fetchClassScheduleFromApi(targetClass);
+      const apiSchedule = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => timetableService.fetchClassScheduleFromApi(targetClass),
+        staleTime: STALE_TIMES.REFERENCE,
+      });
       set({ classSchedule: apiSchedule, isLoading: false });
       return apiSchedule;
     } catch (err: any) {
@@ -67,6 +74,8 @@ export const useTimetableStore = create<TimetableState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const savedPeriod = await timetableService.updatePeriod(classId, day, period);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timetable.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       const currentDayPeriods = get().classSchedule[day] || [];
       const index = currentDayPeriods.findIndex((p) => p.id === savedPeriod.id);
       let updatedDayPeriods: TimetablePeriod[];
@@ -95,6 +104,8 @@ export const useTimetableStore = create<TimetableState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const savedPeriod = await timetableService.updatePeriod(classId, day, period);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timetable.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       const currentDayPeriods = get().classSchedule[day] || [];
       const index = currentDayPeriods.findIndex((p) => p.id === savedPeriod.id || p.id === period.id);
       let updatedDayPeriods: TimetablePeriod[];
@@ -123,6 +134,8 @@ export const useTimetableStore = create<TimetableState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await timetableService.deletePeriod(classId, day, periodId);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.timetable.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       const currentDayPeriods = get().classSchedule[day] || [];
       const updatedDayPeriods = currentDayPeriods.filter((p) => p.id !== periodId);
       const newSchedule = {

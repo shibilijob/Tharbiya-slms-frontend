@@ -22,6 +22,7 @@ import { Toast } from '../feedback/Toast';
 import { Logo } from '../common/Logo';
 import { PageLoadingFallback } from '../common/LoadingFallback';
 import { SeoHead } from '../seo/SeoHead';
+import { prefetchParentRoute } from '../../hooks/useAppQueries';
 
 export const ParentLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -226,6 +227,8 @@ export const ParentLayout: React.FC = () => {
                     <Link
                       key={item.path}
                       to={item.path}
+                      onMouseEnter={() => prefetchParentRoute(item.path, currentChild?.id)}
+                      onFocus={() => prefetchParentRoute(item.path, currentChild?.id)}
                       className={clsx(
                         "flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold transition-all",
                         isActive

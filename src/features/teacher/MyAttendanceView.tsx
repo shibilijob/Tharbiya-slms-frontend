@@ -207,7 +207,7 @@ export const MyAttendanceView: React.FC = () => {
               </select>
 
               <button
-                onClick={() => fetchMyAttendance(selectedYear, selectedMonth)}
+                onClick={() => fetchMyAttendance(selectedYear, selectedMonth, true)}
                 className="p-2 rounded-xl border border-[#E3EAE6] hover:bg-[#F3F7F5] text-[#667085] hover:text-[#1F2933] transition-colors ml-1"
                 title="Refresh Attendance"
                 disabled={isLoading}

@@ -30,12 +30,10 @@ import {
   CheckCircle2,
   AlertCircle
 } from 'lucide-react';
-import { useClassStore, usePracticalStore, useBehaviourStore } from '../../stores';
+import { usePracticalStore, useBehaviourStore } from '../../stores';
 import { PracticalScore } from '../../services/practicalScoreService';
 import { useSearchParams, Link } from 'react-router-dom';
-import { classService, ClassAccessItem } from '../../services/classService';
-import { api } from '../../lib/axios';
-import { mapBackendStudentToFrontend } from '../../services/studentService';
+import { EMPTY_STUDENTS, useClassAccessListQuery, useClassRosterQuery } from '../../hooks/useAppQueries';
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -47,14 +45,23 @@ export const AkhlaqRemarksTeacherView: React.FC = () => {
   const [searchParams] = useSearchParams();
   const selectedClassId = searchParams.get('classId') || '';
   const isSadhr = user?.role === 'SADHR_MUALLIM';
-  const [selectedClassAccess, setSelectedClassAccess] = useState<ClassAccessItem | null>(null);
-  const [classAccessLoaded, setClassAccessLoaded] = useState(!isSadhr);
   const { students, achievements, awardAchievement } = useData();
-  const [selectedClassStudents, setSelectedClassStudents] = useState<typeof students>([]);
   const { showToast, pushNotification } = useNotifications();
 
-  const teacherAssignedClasses = useClassStore((s) => s.teacherAssignedClasses);
-  const fetchAssignedClassesForTeacher = useClassStore((s) => s.fetchAssignedClassesForTeacher);
+  const {
+    classAccessList,
+    teacherClasses: teacherAssignedClasses,
+    isSuccess: classAccessQueryLoaded,
+  } = useClassAccessListQuery(user);
+  const classAccessLoaded = !isSadhr || !selectedClassId || classAccessQueryLoaded;
+  const selectedClassAccess = useMemo(
+    () => (isSadhr && selectedClassId ? classAccessList.find((item) => item.id === selectedClassId) || null : null),
+    [isSadhr, selectedClassId, classAccessList]
+  );
+  const { data: selectedClassStudents = EMPTY_STUDENTS } = useClassRosterQuery(
+    selectedClassAccess?.id || '',
+    isSadhr && Boolean(selectedClassAccess)
+  );
 
   // Practical store
   const selectedMonth = usePracticalStore((s) => s.selectedMonth);
@@ -71,45 +78,6 @@ export const AkhlaqRemarksTeacherView: React.FC = () => {
   const fetchMonthlyScores = usePracticalStore((s) => s.fetchMonthlyScores);
   const fetchCriteria = usePracticalStore((s) => s.fetchCriteria);
   const fetchStudentHistory = usePracticalStore((s) => s.fetchStudentHistory);
-
-  useEffect(() => {
-    if (user) {
-      fetchAssignedClassesForTeacher(user);
-    }
-  }, [user, fetchAssignedClassesForTeacher]);
-
-  useEffect(() => {
-    if (!isSadhr) return;
-    let active = true;
-    setClassAccessLoaded(false);
-    setSelectedClassAccess(null);
-    if (!selectedClassId) { setClassAccessLoaded(true); return () => { active = false; }; }
-    classService.getClassAccessList().then((items) => {
-      if (!active) return;
-      const selected = items.find((item) => item.id === selectedClassId) || null;
-      setSelectedClassAccess(selected);
-      setClassAccessLoaded(true);
-    }).catch(() => { if (active) setClassAccessLoaded(true); });
-    return () => { active = false; };
-  }, [isSadhr, selectedClassId]);
-
-  useEffect(() => {
-    if (!isSadhr || !selectedClassAccess) {
-      setSelectedClassStudents([]);
-      return;
-    }
-    let active = true;
-    setSelectedClassStudents([]);
-    api.get(`/muallim/classes/${selectedClassAccess.id}/students`).then((response) => {
-      if (!active) return;
-      const rows = Array.isArray(response.data) ? response.data : response.data?.data || [];
-      setSelectedClassStudents(rows.map((row: any) => mapBackendStudentToFrontend(row)));
-    }).catch((error) => {
-      console.error('Failed to load selected class practical roster:', error);
-      if (active) setSelectedClassStudents([]);
-    });
-    return () => { active = false; };
-  }, [isSadhr, selectedClassAccess]);
 
   // Dynamic assigned classes for this Muallim
   const teacherUser = user as any;

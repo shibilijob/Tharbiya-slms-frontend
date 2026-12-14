@@ -20,8 +20,17 @@ const BulkPracticalScoreModal = React.lazy(() =>
 import { muallimService } from '../../services/muallimService';
 import { timetableService } from '../../services/timetableService';
 import { subjectService } from '../../services/subjectService';
-import { classService, ClassAccessItem } from '../../services/classService';
+import { classService } from '../../services/classService';
 import { mapBackendStudentToFrontend } from '../../services/studentService';
+import { queryClient, STALE_TIMES } from '../../lib/queryClient';
+import { invalidateAttendanceCaches, queryKeys } from '../../lib/queryKeys';
+import {
+  EMPTY_STUDENTS,
+  fetchClassRosterMapped,
+  useClassAccessListQuery,
+  useTeacherClassAttendanceQuery,
+  useTeacherDashboardStatsQuery,
+} from '../../hooks/useAppQueries';
 import { TimetablePeriod, MadrasaDay, Student } from '../../types';
 import {
   Users,
@@ -36,6 +45,7 @@ import {
 } from 'lucide-react';
 
 const EMPTY_CLASSES: string[] = [];
+const EMPTY_ATTENDANCE_ROWS: any[] = [];
 const normalizeAttendanceRows = (response: any) => {
   const rows = Array.isArray(response?.data) ? response.data : (Array.isArray(response) ? response : []);
   return rows.map((record: any) => ({
@@ -56,11 +66,6 @@ export const TeacherDashboard: React.FC = () => {
   }, [queryClass]);
 
   const [dashboardClass, setDashboardClass] = useState('');
-  const [classAccessList, setClassAccessList] = useState<ClassAccessItem[]>([]);
-  const [classAccessLoaded, setClassAccessLoaded] = useState(false);
-  const [classAccessError, setClassAccessError] = useState<string | null>(null);
-  const [classAccessUserId, setClassAccessUserId] = useState<string | null>(null);
-  const [authorizedClasses, setAuthorizedClasses] = useState<string[]>([]);
   const [scheduleClass, setScheduleClass] = useState('');
   const [subjectsClass, setSubjectsClass] = useState('');
   const [dashboardSchedule, setDashboardSchedule] = useState<Record<MadrasaDay, TimetablePeriod[]>>({
@@ -68,13 +73,9 @@ export const TeacherDashboard: React.FC = () => {
   });
   const [dashboardSubjects, setDashboardSubjects] = useState<any[]>([]);
   const [selectedDashboardDay, setSelectedDashboardDay] = useState<MadrasaDay>('Sunday');
-  const [awardsGivenCount, setAwardsGivenCount] = useState<number | null>(null);
-  const [dashboardAttendance, setDashboardAttendance] = useState<any[]>([]);
+  const [dashboardAttendanceOverride, setDashboardAttendanceOverride] = useState<any[] | null>(null);
   const [dashboardStudents, setDashboardStudents] = useState<Student[]>([]);
   const [loadedRosterKey, setLoadedRosterKey] = useState('');
-  const [loadedAttendanceKey, setLoadedAttendanceKey] = useState('');
-  const [dashboardStats, setDashboardStats] = useState<any>(null);
-  const [loadedStatsKey, setLoadedStatsKey] = useState('');
   const todayStr = new Date().toISOString().split('T')[0];
 
   // Modal states for Timetable, Subjects & Practical Score
@@ -82,47 +83,37 @@ export const TeacherDashboard: React.FC = () => {
   const [isSubjectsModalOpen, setIsSubjectsModalOpen] = useState(false);
   const [isPracticalScoreModalOpen, setIsPracticalScoreModalOpen] = useState(false);
 
-  // The backend derives this list from the authenticated user's database assignments.
-  const teacherClasses = useMemo(
-    () => user?.id && classAccessUserId === user.id ? authorizedClasses : EMPTY_CLASSES,
-    [authorizedClasses, classAccessUserId, user?.id]
-  );
   const isSadhr = user?.role === 'SADHR_MUALLIM';
   const isSadhrOrAdmin = user?.role === 'SADHR_MUALLIM' || (user as any)?.role === 'ADMIN';
   const requestedClassId = searchParams.get('classId');
+
+  const {
+    classAccessList,
+    teacherClasses: authorizedClasses,
+    isSuccess: classAccessLoaded,
+    error: classAccessQueryError,
+  } = useClassAccessListQuery(user);
+  const classAccessError = classAccessQueryError
+    ? ((classAccessQueryError as any)?.response?.data?.message || 'Could not load classes. Please retry.')
+    : null;
+  const teacherClasses = useMemo(
+    () => (user?.id ? authorizedClasses : EMPTY_CLASSES),
+    [authorizedClasses, user?.id]
+  );
   const selectedClassItem = requestedClassId ? classAccessList.find((item) => item.id === requestedClassId) : undefined;
 
   useEffect(() => {
-    let cancelled = false;
-    setAuthorizedClasses([]);
-    setClassAccessList([]);
-    setClassAccessLoaded(false);
-    setClassAccessError(null);
-    setClassAccessUserId(null);
-    setDashboardClass('');
-    setDashboardStudents([]);
-    if (!user) return;
-    classService.getClassAccessList().then((classes) => {
-      if (!cancelled) {
-        setClassAccessList(classes);
-        setAuthorizedClasses(classes.map((item) => item.name.replace(/^Class\s*/i, '').trim()));
-        setClassAccessLoaded(true);
-        setClassAccessUserId(user.id);
-      }
-    }).catch((error: any) => {
-      if (!cancelled) { setClassAccessError(error?.response?.data?.message || 'Could not load classes. Please retry.'); setClassAccessLoaded(true); }
-    });
-    return () => { cancelled = true; };
-  }, [user]);
-
-  useEffect(() => {
     if (isSadhr) {
-      setDashboardClass(selectedClassItem?.name.replace(/^Class\s*/i, '').trim() || '');
+      const next = selectedClassItem?.name.replace(/^Class\s*/i, '').trim() || '';
+      setDashboardClass((prev) => (prev === next ? prev : next));
     } else if (teacherClasses.length === 0) {
-      setDashboardClass('');
+      setDashboardClass((prev) => (prev === '' ? prev : ''));
     } else if (!teacherClasses.includes(dashboardClass)) {
       const byId = requestedClassId ? classAccessList.find((item) => item.id === requestedClassId) : undefined;
-      setDashboardClass(byId ? byId.name.replace(/^Class\s*/i, '').trim() : (cleanQueryClass && teacherClasses.includes(cleanQueryClass) ? cleanQueryClass : teacherClasses[0]));
+      const next = byId
+        ? byId.name.replace(/^Class\s*/i, '').trim()
+        : (cleanQueryClass && teacherClasses.includes(cleanQueryClass) ? cleanQueryClass : teacherClasses[0]);
+      setDashboardClass((prev) => (prev === next ? prev : next));
     }
   }, [teacherClasses, dashboardClass, cleanQueryClass, classAccessList, requestedClassId, isSadhr, selectedClassItem]);
 
@@ -136,41 +127,51 @@ export const TeacherDashboard: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    setDashboardStudents([]);
-    setLoadedRosterKey('');
-    const rosterClasses = isSadhr ? (selectedClassItem && dashboardClass ? [dashboardClass] : []) : teacherClasses;
-    if (rosterClasses.length === 0) return;
+    const rosterClasses = isSadhr ? (selectedClassItem && dashboardClass ? [dashboardClass] : EMPTY_CLASSES) : teacherClasses;
+    if (rosterClasses.length === 0) {
+      setDashboardStudents((prev) => (prev.length === 0 ? prev : EMPTY_STUDENTS));
+      setLoadedRosterKey((prev) => (prev === '' ? prev : ''));
+      return;
+    }
 
-    Promise.all(rosterClasses.map((className) => muallimService.getClassRoster(classAccessList.find((item) => item.name.replace(/^Class\s*/i, '').trim() === className)?.id || className)))
-      .then((responses) => {
-        if (cancelled) return;
-        const mapped = responses.flatMap((response: any, index) => {
-          const rows = Array.isArray(response) ? response : (response?.data || []);
-          return Array.isArray(rows)
-            ? rows.map((student: any) => mapBackendStudentToFrontend(student, rosterClasses[index]))
-            : [];
+    Promise.all(
+      rosterClasses.map((className) => {
+        const targetId = classAccessList.find((item) => item.name.replace(/^Class\s*/i, '').trim() === className)?.id || className;
+        return queryClient.fetchQuery({
+          queryKey: queryKeys.students.roster(targetId),
+          queryFn: () => fetchClassRosterMapped(targetId, className),
+          staleTime: STALE_TIMES.ROSTER,
         });
+      })
+    )
+      .then((rosters) => {
+        if (cancelled) return;
+        const mapped = rosters.flat();
         setDashboardStudents(Array.from(new Map(mapped.map((student) => [student.id, student])).values()));
         setLoadedRosterKey(rosterKey);
       })
       .catch((error) => {
         console.error('Failed to load assigned class students:', error);
-        if (!cancelled) setDashboardStudents([]);
+        if (!cancelled) setDashboardStudents((prev) => (prev.length === 0 ? prev : EMPTY_STUDENTS));
       });
 
     return () => { cancelled = true; };
   }, [teacherClasses, classAccessList, user?.id, isSadhr, selectedClassItem, dashboardClass, rosterKey]);
 
   useEffect(() => {
-    if (!dashboardClass || !dashboardClasses.includes(dashboardClass)) return;
+    if (!dashboardClass || !dashboardClasses.includes(dashboardClass) || !selectedClassContextId) return;
     let cancelled = false;
-    setScheduleClass('');
-    setSubjectsClass('');
-    setDashboardSchedule({ Sunday: [], Monday: [], Tuesday: [], Wednesday: [], Thursday: [], Friday: [], Saturday: [] });
-    setDashboardSubjects([]);
     Promise.all([
-      timetableService.fetchClassScheduleFromApi(selectedClassContextId),
-      subjectService.fetchFromApi(selectedClassContextId),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.timetable.byClass(selectedClassContextId),
+        queryFn: () => timetableService.fetchClassScheduleFromApi(selectedClassContextId),
+        staleTime: STALE_TIMES.REFERENCE,
+      }),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.subjects.byClass(selectedClassContextId),
+        queryFn: () => subjectService.fetchFromApi(selectedClassContextId),
+        staleTime: STALE_TIMES.REFERENCE,
+      }),
     ]).then(([schedule, classSubjects]) => {
       if (!cancelled) {
         setDashboardSchedule(schedule);
@@ -182,67 +183,54 @@ export const TeacherDashboard: React.FC = () => {
     return () => { cancelled = true; };
   }, [dashboardClass, selectedClassContextId, dashboardClasses]);
 
+  const {
+    data: dashboardStats,
+    isSuccess: statsQuerySuccess,
+  } = useTeacherDashboardStatsQuery(
+    user?.id,
+    isSadhr ? selectedClassContextId : undefined,
+    Boolean(user?.id) && (!isSadhr || Boolean(selectedClassContextId))
+  );
+  const awardsGivenCount = typeof dashboardStats?.awardsGivenCount === 'number' ? dashboardStats.awardsGivenCount : null;
+  const loadedStatsKey = statsQuerySuccess ? (isSadhr ? selectedClassContextId : (user?.id || '')) : '';
+
+  const {
+    data: attendanceQueryResponse,
+    isSuccess: attendanceQuerySuccess,
+    refetch: refetchClassAttendance,
+  } = useTeacherClassAttendanceQuery(
+    selectedClassContextId,
+    todayStr,
+    Boolean(selectedClassContextId && dashboardClass)
+  );
   useEffect(() => {
-    let isMounted = true;
-
-    const loadAwardsGivenCount = async () => {
-      setAwardsGivenCount(null);
-      if (!user?.id) {
-        setAwardsGivenCount(null);
-        return;
-      }
-
-      try {
-        if (isSadhr && !selectedClassContextId) return;
-        setLoadedStatsKey('');
-        const response = await muallimService.getDashboard(isSadhr ? selectedClassContextId : undefined);
-        const stats = response?.data || response;
-        if (isMounted) {
-          setDashboardStats(stats);
-          setAwardsGivenCount(
-            typeof stats?.awardsGivenCount === 'number' ? stats.awardsGivenCount : null
-          );
-          setLoadedStatsKey(isSadhr ? selectedClassContextId : user.id);
-        }
-      } catch (err) {
-        console.error('Failed to load Muallim award badge count:', err);
-        if (isMounted) {
-          setAwardsGivenCount(null);
-        }
-      }
-    };
-
-    loadAwardsGivenCount();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [user?.id, isSadhr, selectedClassContextId]);
-
-  useEffect(() => {
-    let isMounted = true;
-    setDashboardAttendance([]);
-    setLoadedAttendanceKey('');
-    if (!selectedClassContextId || !dashboardClass) return () => { isMounted = false; };
-    muallimService.getClassAttendance(selectedClassContextId, todayStr).then((response: any) => {
-      if (isMounted) {
-        setDashboardAttendance(normalizeAttendanceRows(response));
-        setLoadedAttendanceKey(attendanceKey);
-      }
-    }).catch((error) => {
-      console.error('Failed to load selected class attendance:', error);
-      if (isMounted) setDashboardAttendance([]);
-    });
-    return () => { isMounted = false; };
-  }, [selectedClassContextId, dashboardClass, todayStr, attendanceKey]);
+    setDashboardAttendanceOverride((prev) => (prev === null ? prev : null));
+  }, [attendanceKey]);
+  const dashboardAttendance = useMemo<any[]>(
+    () => dashboardAttendanceOverride ?? (attendanceQueryResponse ? normalizeAttendanceRows(attendanceQueryResponse) : EMPTY_ATTENDANCE_ROWS),
+    [dashboardAttendanceOverride, attendanceQueryResponse]
+  );
+  const loadedAttendanceKey = attendanceQuerySuccess || dashboardAttendanceOverride !== null ? attendanceKey : '';
 
   const todaySchedule = scheduleClass === dashboardClass ? (dashboardSchedule[selectedDashboardDay] || []) : [];
   const activeSubjectsCount = subjectsClass === dashboardClass ? dashboardSubjects.length : 0;
 
   const refreshDashboardClass = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.timetable.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.subjects.all }),
+    ]);
     const [schedule, classSubjects] = await Promise.all([
-      timetableService.fetchClassScheduleFromApi(dashboardClassId),
-      subjectService.fetchFromApi(dashboardClassId),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.timetable.byClass(dashboardClassId),
+        queryFn: () => timetableService.fetchClassScheduleFromApi(dashboardClassId),
+        staleTime: STALE_TIMES.REFERENCE,
+      }),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.subjects.byClass(dashboardClassId),
+        queryFn: () => subjectService.fetchFromApi(dashboardClassId),
+        staleTime: STALE_TIMES.REFERENCE,
+      }),
     ]);
     setDashboardSchedule(schedule);
     setDashboardSubjects(classSubjects);
@@ -254,7 +242,7 @@ export const TeacherDashboard: React.FC = () => {
   // Keep the dashboard's student set derived from the current authorized classes;
   // do not accumulate rows across accounts or prior assignment changes.
   const teacherStudents = useMemo(() => {
-    if (loadedRosterKey !== rosterKey) return [];
+    if (loadedRosterKey !== rosterKey) return EMPTY_STUDENTS;
     return dashboardStudents.filter(s => {
       const sClass = String(s.class).replace(/^Class\s*/i, '').trim();
       return dashboardClasses.includes(sClass);
@@ -269,7 +257,7 @@ export const TeacherDashboard: React.FC = () => {
     });
   }, [teacherStudents, dashboardClass]);
 
-  const todayAttendance = loadedAttendanceKey === attendanceKey ? dashboardAttendance : [];
+  const todayAttendance = loadedAttendanceKey === attendanceKey ? dashboardAttendance : EMPTY_ATTENDANCE_ROWS;
 
   const [markingSuccess, setMarkingSuccess] = useState(false);
 
@@ -292,9 +280,10 @@ export const TeacherDashboard: React.FC = () => {
     const targetClassId = selectedClassContextId;
     if (!user?.id || !targetClassId) return;
     await batchMarkAttendance(updates, user.id, targetClassId);
+    invalidateAttendanceCaches();
     const refreshed = await muallimService.getClassAttendance(targetClassId, todayStr);
-    setDashboardAttendance(normalizeAttendanceRows(refreshed));
-    setLoadedAttendanceKey(attendanceKey);
+    setDashboardAttendanceOverride(normalizeAttendanceRows(refreshed));
+    void refetchClassAttendance();
     setMarkingSuccess(true);
     setTimeout(() => setMarkingSuccess(false), 3000);
   };
@@ -302,9 +291,10 @@ export const TeacherDashboard: React.FC = () => {
   const handleStudentAttendance = async (student: Student, status: 'PRESENT' | 'LEAVE' | 'ABSENT' | 'HOLIDAY') => {
     if (!user?.id || !selectedClassContextId || !classStudents.some((row) => row.id === student.id)) return;
     await markAttendance(student.id, todayStr, status, user.id, undefined, selectedClassContextId);
+    invalidateAttendanceCaches();
     const refreshed = await muallimService.getClassAttendance(selectedClassContextId, todayStr);
-    setDashboardAttendance(normalizeAttendanceRows(refreshed));
-    setLoadedAttendanceKey(attendanceKey);
+    setDashboardAttendanceOverride(normalizeAttendanceRows(refreshed));
+    void refetchClassAttendance();
   };
 
   if (!classAccessLoaded) {

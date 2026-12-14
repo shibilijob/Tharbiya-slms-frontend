@@ -10,6 +10,8 @@ import { ConfirmationDialog } from '../../components/feedback/ConfirmationDialog
 import { useNotifications } from '../../context/NotificationContext';
 import { useClassStore } from '../../stores';
 import { ClassItem, TeacherOption } from '../../services/classService';
+import { queryClient } from '../../lib/queryClient';
+import { queryKeys } from '../../lib/queryKeys';
 import { Layers, Plus, Edit2, Trash2, Search, RefreshCw, UserCheck, ArrowRight } from 'lucide-react';
 
 export type { ClassItem, TeacherOption };
@@ -142,7 +144,15 @@ export const ClassManagerView: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button size="md" variant="outline" onClick={() => fetchClasses()} isLoading={isLoading}>
+          <Button
+            size="md"
+            variant="outline"
+            onClick={async () => {
+              await queryClient.invalidateQueries({ queryKey: queryKeys.classes.all });
+              await fetchClasses();
+            }}
+            isLoading={isLoading}
+          >
             <RefreshCw className="w-4 h-4 mr-1.5" /> Refresh
           </Button>
           <Button size="md" variant="primary" onClick={handleOpenAdd} leftIcon={<Plus className="w-4 h-4" />}>

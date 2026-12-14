@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useData } from '../../context/DataContext';
 import { Card } from '../../components/common/Card';
 import { practicalCriteriaService } from '../../services/practicalCriteriaService';
-import parentService, { ChildPracticalResponse } from '../../services/parentService';
+import { useParentPracticalQuery } from '../../hooks/useAppQueries';
 import { AkhlaqCategoryMeta, AKHLAQ_CATEGORIES } from '../../data/madrasaCurriculum';
 import { AkhlaqLevel, AkhlaqRecord } from '../../types';
 import {
@@ -26,41 +26,13 @@ import { formatDate } from '../../utils/formatters';
 export const AkhlaqView: React.FC = () => {
   const { selectedChildId, getStudentSummary, akhlaqRecords } = useData();
   const [categories, setCategories] = useState<AkhlaqCategoryMeta[]>([]);
-  const [practicalData, setPracticalData] = useState<ChildPracticalResponse | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [selectedMonthKey, setSelectedMonthKey] = useState<string>('ALL');
 
   useEffect(() => {
     setCategories(practicalCriteriaService.getAll());
   }, []);
 
-  // Fetch complete child practical report directly from API on student change
-  useEffect(() => {
-    let active = true;
-    if (!selectedChildId) {
-      setPracticalData(null);
-      return;
-    }
-
-    setIsLoading(true);
-    parentService
-      .getChildPractical(selectedChildId)
-      .then((res) => {
-        if (active) {
-          setPracticalData(res);
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to load child practical records:', err);
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedChildId]);
+  const { data: practicalData = null, isLoading } = useParentPracticalQuery(selectedChildId);
 
   const summary = getStudentSummary(selectedChildId);
   const student = summary?.student;
