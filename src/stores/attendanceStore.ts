@@ -7,6 +7,8 @@ import {
   StudentAttendanceCardStat,
 } from '../types';
 import { attendanceService } from '../services/attendanceService';
+import { queryClient, STALE_TIMES } from '../lib/queryClient';
+import { invalidateAttendanceCaches, queryKeys } from '../lib/queryKeys';
 
 interface AttendanceState {
   attendance: AttendanceRecord[];
@@ -81,9 +83,15 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
   },
 
   fetchByDateAndClass: async (date: string, classId?: string) => {
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.attendance.byClassDate(classId || 'ALL', date);
+    const hasCache = Boolean(queryClient.getQueryData(queryKey));
+    if (!hasCache) set({ isLoading: true, error: null });
     try {
-      const records = await attendanceService.getByDateAndClass(date, undefined, classId);
+      const records = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => attendanceService.getByDateAndClass(date, undefined, classId),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       set((state) => {
         const copy = [...state.attendance];
         records.forEach((r) => {
@@ -106,7 +114,11 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
 
   fetchClassAttendanceStats: async (classId: string, date?: string) => {
     try {
-      const res: any = await attendanceService.fetchClassAttendanceStats(classId, date);
+      const res: any = await queryClient.fetchQuery({
+        queryKey: queryKeys.attendance.classStats(classId, date),
+        queryFn: () => attendanceService.fetchClassAttendanceStats(classId, date),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       const rawStats = (res && typeof res === 'object' && res.stats && typeof res.stats === 'object')
         ? res.stats
         : (res && typeof res === 'object' && res.data && typeof res.data === 'object')
@@ -114,8 +126,6 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
         : (res && typeof res === 'object')
         ? res
         : {};
-
-      console.log(`[attendanceStore] fetchClassAttendanceStats for class ${classId}:`, rawStats);
 
       set((state) => ({
         studentAttendanceStats: {
@@ -293,6 +303,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const res = await attendanceService.saveMonthlyBacklog(payload);
+      invalidateAttendanceCaches();
       // Immediately refresh stats for the class
       await get().fetchClassAttendanceStats(payload.classId);
       set({ isLoading: false });
@@ -308,6 +319,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const record = await attendanceService.markAttendance(studentId, date, status, teacherId, remarks, classId);
+      invalidateAttendanceCaches();
       set((state) => {
         const idx = state.attendance.findIndex((r) => r.studentId === studentId && r.date === date);
         if (idx > -1) {
@@ -329,6 +341,7 @@ export const useAttendanceStore = create<AttendanceState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updatedRecords = await attendanceService.batchMarkAttendance(updates, teacherId, classId);
+      invalidateAttendanceCaches();
       set((state) => {
         const copy = [...state.attendance];
         updatedRecords.forEach((u) => {

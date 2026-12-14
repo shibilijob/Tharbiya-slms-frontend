@@ -24,6 +24,8 @@ import {
 } from '../stores';
 import parentService from '../services/parentService';
 import type { ChildHifzResponse, ChildPracticalResponse } from '../services/parentService';
+import { queryClient } from '../lib/queryClient';
+import { queryKeys } from '../lib/queryKeys';
 
 interface DataContextType {
   students: Student[];
@@ -203,6 +205,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     useHifzStore.getState().reset();
     useBehaviourStore.getState().reset();
     useAnnouncementStore.getState().reset();
+    queryClient.clear();
     setIsInitialLoading(false);
   }, []);
 
@@ -235,18 +238,27 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             : []
         );
 
-        const parentHifz = hifzResults.flatMap((result) =>
-          result.status === 'fulfilled' ? [mapParentHifzToQuranProgress(result.value)] : []
-        );
+        const parentHifz = hifzResults.flatMap((result, index) => {
+          if (result.status !== 'fulfilled') return [];
+          const cid = childIds[index];
+          if (cid) {
+            queryClient.setQueryData(queryKeys.parent.hifz(cid), result.value);
+          }
+          return [mapParentHifzToQuranProgress(result.value)];
+        });
 
-        const parentPractical = practicalResults.flatMap((result) => {
+        const parentPractical = practicalResults.flatMap((result, index) => {
           if (result.status !== 'fulfilled' || !result.value) return [];
+          const cid = childIds[index];
+          if (cid) {
+            queryClient.setQueryData(queryKeys.parent.practical(cid), result.value);
+          }
           return mapParentPracticalToAkhlaqRecords(result.value);
         });
 
-        const parentBacklogs = attendanceResults.flatMap((result) => {
+        const parentBacklogs = attendanceResults.flatMap((result, index) => {
           if (result.status !== 'fulfilled' || !Array.isArray(result.value?.backlogs)) return [];
-          return result.value.backlogs.map((b: any) => ({
+          const mappedBacklogs = result.value.backlogs.map((b: any) => ({
             id: b.id || b._id?.toString?.() || b._id,
             studentId: String(b.studentId || result.value.studentId),
             classId: String(b.classId || ''),
@@ -256,6 +268,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             totalWorkingDays: Number(b.totalWorkingDays),
             attendedDays: Number(b.attendedDays),
           }));
+          const cid = childIds[index];
+          if (cid) {
+            queryClient.setQueryData(queryKeys.parent.backlog(cid), mappedBacklogs);
+          }
+          return mappedBacklogs;
         });
 
         const parentAchievements = achievementResults.flatMap((result) => {

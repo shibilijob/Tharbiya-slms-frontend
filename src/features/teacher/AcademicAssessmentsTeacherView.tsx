@@ -9,7 +9,7 @@ import { Modal } from '../../components/common/Modal';
 import { Input } from '../../components/common/Input';
 import { Select } from '../../components/common/Select';
 import { Avatar } from '../../components/common/Avatar';
-import { useClassStore, useSubjectStore, useAssessmentStore } from '../../stores';
+import { useSubjectStore, useAssessmentStore } from '../../stores';
 import { SubjectMeta, EXAM_TERMS } from '../../data/madrasaCurriculum';
 import { SubjectName, ExamTerm, AcademicAssessment, Student } from '../../types';
 import {
@@ -28,7 +28,7 @@ import {
 } from 'lucide-react';
 import { formatDate, getGradeBadgeClass } from '../../utils/formatters';
 import { Link, useSearchParams } from 'react-router-dom';
-import { classService, ClassAccessItem } from '../../services/classService';
+import { useClassAccessListQuery } from '../../hooks/useAppQueries';
 import { calculateGradeFromMarks } from '../../utils/gradeCalculator';
 import { sortStudentsByRollNumber } from '../../utils/studentSorting';
 
@@ -71,8 +71,6 @@ export const AcademicAssessmentsTeacherView: React.FC = () => {
   const [searchParams] = useSearchParams();
   const selectedClassId = searchParams.get('classId') || '';
   const isSadhr = user?.role === 'SADHR_MUALLIM';
-  const [selectedClassAccess, setSelectedClassAccess] = useState<ClassAccessItem | null>(null);
-  const [classAccessLoaded, setClassAccessLoaded] = useState(!isSadhr);
   const [selectedClassFilter, setSelectedClassFilter] = useState<string>('');
   const [selectedSubject, setSelectedSubject] = useState<string>('All');
   const [selectedTerm, setSelectedTerm] = useState<ExamTerm>('Half Yearly');
@@ -80,31 +78,21 @@ export const AcademicAssessmentsTeacherView: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [subjectsList, setSubjectsList] = useState<SubjectMeta[]>([]);
 
-  const teacherAssignedClasses = useClassStore((s) => s.teacherAssignedClasses);
-  const fetchAssignedClassesForTeacher = useClassStore((s) => s.fetchAssignedClassesForTeacher);
-
-  React.useEffect(() => {
-    if (user) {
-      fetchAssignedClassesForTeacher(user);
-    }
-  }, [user, fetchAssignedClassesForTeacher]);
+  const {
+    classAccessList,
+    teacherClasses: teacherAssignedClasses,
+    isSuccess: classAccessQueryLoaded,
+  } = useClassAccessListQuery(user);
+  const classAccessLoaded = !isSadhr || !selectedClassId || classAccessQueryLoaded;
+  const selectedClassAccess = useMemo(
+    () => (isSadhr && selectedClassId ? classAccessList.find((item) => item.id === selectedClassId) || null : null),
+    [isSadhr, selectedClassId, classAccessList]
+  );
 
   useEffect(() => {
     if (!isSadhr) return;
-    let active = true;
-    setClassAccessLoaded(false);
-    setSelectedClassAccess(null);
-    setSelectedClassFilter('');
-    if (!selectedClassId) { setClassAccessLoaded(true); return () => { active = false; }; }
-    classService.getClassAccessList().then((classes) => {
-      if (!active) return;
-      const selected = classes.find((item) => item.id === selectedClassId) || null;
-      setSelectedClassAccess(selected);
-      setSelectedClassFilter(selected?.name.replace(/^Class\s*/i, '').trim() || '');
-      setClassAccessLoaded(true);
-    }).catch(() => { if (active) setClassAccessLoaded(true); });
-    return () => { active = false; };
-  }, [isSadhr, selectedClassId]);
+    setSelectedClassFilter(selectedClassAccess?.name.replace(/^Class\s*/i, '').trim() || '');
+  }, [isSadhr, selectedClassAccess]);
 
   useEffect(() => {
     if (isSadhr && selectedClassAccess) {

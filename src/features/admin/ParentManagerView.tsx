@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
@@ -6,6 +6,9 @@ import { Input } from '../../components/common/Input';
 import { ConfirmationDialog } from '../../components/feedback/ConfirmationDialog';
 import { parentService } from '../../services/parentService';
 import { useNotifications } from '../../context/NotificationContext';
+import { queryClient } from '../../lib/queryClient';
+import { queryKeys } from '../../lib/queryKeys';
+import { EMPTY_PARENTS, useSadhrParentsQuery } from '../../hooks/useAppQueries';
 import { UserSquare2, Plus, Edit2, Trash2, Phone, Mail, Users, UserCheck, Search, RefreshCw, Lock, Eye, EyeOff, Copy, Check, KeyRound, Download } from 'lucide-react';
 
 export interface ParentItem {
@@ -28,8 +31,13 @@ export interface ParentItem {
 export const ParentManagerView: React.FC = () => {
   const { showToast } = useNotifications();
 
-  const [parentsList, setParentsList] = useState<ParentItem[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const {
+    data: parentsList = EMPTY_PARENTS,
+    isLoading: isParentsLoading,
+    isFetching: isParentsFetching,
+    refetch: refetchParents,
+  } = useSadhrParentsQuery();
+  const isLoading = isParentsLoading || isParentsFetching;
   const [searchQuery, setSearchQuery] = useState('');
 
   // Password Visibility States
@@ -70,36 +78,9 @@ export const ParentManagerView: React.FC = () => {
   };
 
   const loadParents = async () => {
-    setIsLoading(true);
-    try {
-      const data = await parentService.getAllParents();
-      if (Array.isArray(data)) {
-        setParentsList(
-          data.map((p: any) => ({
-            id: p.id || p._id,
-            name: p.name,
-            phone: p.phone,
-            email: p.email || '',
-            password: p.password || '',
-            role: 'PARENT',
-            studentIds: p.studentIds || [],
-            children: p.children || [],
-            madrasaName: 'Darunnajath Mundambra',
-          }))
-        );
-      }
-    } catch (err: any) {
-      console.error('Failed to load parents:', err);
-      setParentsList([]);
-      showToast(err?.message || 'Failed to load parent accounts.');
-    } finally {
-      setIsLoading(false);
-    }
+    await queryClient.invalidateQueries({ queryKey: queryKeys.parents.all });
+    await refetchParents();
   };
-
-  useEffect(() => {
-    loadParents();
-  }, []);
 
   const handleOpenAdd = () => {
     setEditingParent(null);
@@ -162,6 +143,7 @@ export const ParentManagerView: React.FC = () => {
       }
 
       setIsModalOpen(false);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.students.all });
       await loadParents();
     } catch (err: any) {
       const existingParentName = err?.data?.data?.existingParentName;
@@ -193,7 +175,11 @@ export const ParentManagerView: React.FC = () => {
     try {
       await parentService.deleteParent(deletingParentId);
       showToast('✓ Parent account removed successfully.');
-      setParentsList((prev) => prev.filter((p) => p.id !== deletingParentId));
+      queryClient.setQueryData<ParentItem[]>(queryKeys.parents.sadhr(), (prev) =>
+        (prev || []).filter((p) => p.id !== deletingParentId)
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parents.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.students.all });
     } catch (err: any) {
       showToast(err?.message || 'Failed to delete parent account.');
     } finally {

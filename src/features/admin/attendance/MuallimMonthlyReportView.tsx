@@ -201,7 +201,7 @@ export const MuallimMonthlyReportView: React.FC = () => {
             </select>
 
             <button
-              onClick={() => fetchMonthlyReport(selectedYear, selectedMonth)}
+              onClick={() => fetchMonthlyReport(selectedYear, selectedMonth, true)}
               className="h-10 w-10 shrink-0 inline-flex items-center justify-center rounded-xl border border-[#E3EAE6] bg-white hover:bg-[#F3F7F5] text-[#667085] hover:text-[#0F6B50] hover:border-[#0F6B50]/40 transition-colors shadow-2xs"
               title="Refresh Report"
               disabled={isLoadingMonthly}

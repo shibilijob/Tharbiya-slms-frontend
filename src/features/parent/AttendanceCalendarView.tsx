@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useData } from '../../context/DataContext';
 import { useAttendanceStore } from '../../stores';
-import { parentService } from '../../services/parentService';
+import { EMPTY_BACKLOGS, useParentBacklogQuery } from '../../hooks/useAppQueries';
 import { Card } from '../../components/common/Card';
 import { EmptyState } from '../../components/feedback/EmptyState';
 import { AttendanceRecord, MonthlyAttendanceBacklogRecord, Student } from '../../types';
@@ -392,7 +392,6 @@ export const StudentAttendanceReadOnlyView: React.FC<StudentAttendanceReadOnlyVi
 
 export const AttendanceCalendarView: React.FC = () => {
   const { selectedChildId, getStudentSummary, attendance } = useData();
-  const [fetchedBacklogs, setFetchedBacklogs] = useState<any[]>([]);
 
   const summary = getStudentSummary(selectedChildId);
   const student = summary?.student;
@@ -406,19 +405,11 @@ export const AttendanceCalendarView: React.FC = () => {
     [storeBacklogs, studentId]
   );
 
-  // Fallback direct fetch if store backlogs not yet loaded
-  useEffect(() => {
-    if (!studentId) return;
-    let active = true;
-    parentService.getChildAttendanceBacklog(studentId)
-      .then((data) => {
-        if (active && Array.isArray(data)) {
-          setFetchedBacklogs(data);
-        }
-      })
-      .catch((err) => console.warn('Failed to load child attendance backlog:', err));
-    return () => { active = false; };
-  }, [studentId]);
+  // Cached fallback fetch only if store backlogs not yet loaded
+  const { data: fetchedBacklogs = EMPTY_BACKLOGS } = useParentBacklogQuery(
+    studentId,
+    Boolean(studentId) && studentStoreBacklogs.length === 0
+  );
 
   const activeBacklogs = useMemo(() => {
     if (studentStoreBacklogs.length > 0) return studentStoreBacklogs;

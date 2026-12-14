@@ -340,7 +340,7 @@ export const MuallimAttendanceView: React.FC = () => {
               </button>
 
               <button
-                onClick={() => fetchDailyAttendance()}
+                onClick={() => fetchDailyAttendance(undefined, true)}
                 className="p-2 rounded-xl border border-[#E3EAE6] hover:bg-[#F3F7F5] text-[#667085] hover:text-[#1F2933] transition-colors ml-1"
                 title="Refresh Attendance"
                 disabled={isLoading}

@@ -1,12 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '../../context/DataContext';
 import { useAuth } from '../../context/AuthContext';
-import { useClassStore } from '../../stores';
 import { Card } from '../../components/common/Card';
 import { Button } from '../../components/common/Button';
 import { StatCard } from '../../components/common/StatCard';
-import { api } from '../../lib/axios';
+import { EMPTY_CLASS_ITEMS, useSadhrClassesQuery, useSadhrStatsQuery } from '../../hooks/useAppQueries';
 import {
   GraduationCap,
   Users,
@@ -17,43 +16,11 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
-interface DashboardStats {
-  totalStudents: number;
-  totalTeachers: number;
-  totalClasses: number;
-}
-
 export const AdminDashboard: React.FC = () => {
   const { user } = useAuth();
   const { students } = useData();
-  const classesList = useClassStore((s) => s.classes);
-  const fetchClasses = useClassStore((s) => s.fetchClasses);
-  const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
-
-  useEffect(() => {
-    fetchClasses();
-  }, [fetchClasses]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const fetchDashboardStats = async () => {
-      try {
-        const res = await api.get<DashboardStats>('/sadhr/stats');
-        if (!cancelled) {
-          setDashboardStats(res.data);
-        }
-      } catch (err) {
-        console.error('Failed to load dashboard stats:', err);
-      }
-    };
-
-    fetchDashboardStats();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { data: classesList = EMPTY_CLASS_ITEMS } = useSadhrClassesQuery();
+  const { data: dashboardStats } = useSadhrStatsQuery();
 
   const totalStudents = dashboardStats?.totalStudents ?? students.length;
   const uniqueTeachers = new Set(students.map(s => s.assignedTeacherId).filter(Boolean));

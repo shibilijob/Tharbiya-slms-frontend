@@ -7,6 +7,8 @@ import {
   PracticalScore,
   SaveScorePayload,
 } from '../services/practicalScoreService';
+import { queryClient, STALE_TIMES } from '../lib/queryClient';
+import { queryKeys } from '../lib/queryKeys';
 
 const now = new Date();
 
@@ -109,9 +111,14 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
 
   fetchCriteria: async (classId?: string) => {
     const targetClass = classId || get().currentClass || '5';
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.practical.criteria(targetClass);
+    if (!queryClient.getQueryData(queryKey)) set({ isLoading: true, error: null });
     try {
-      const data = await practicalCriteriaService.fetchFromApi(targetClass);
+      const data = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => practicalCriteriaService.fetchFromApi(targetClass),
+        staleTime: STALE_TIMES.REFERENCE,
+      });
       set({ criteriaList: data, isLoading: false });
       return data;
     } catch (err: any) {
@@ -126,6 +133,7 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updatedList = await practicalCriteriaService.addCriteria(data, targetClass);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.practical.all });
       set({ criteriaList: updatedList, isLoading: false });
       return updatedList;
     } catch (err: any) {
@@ -140,6 +148,7 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updatedList = await practicalCriteriaService.updateCriteria(id, updates as any, targetClass);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.practical.all });
       set({ criteriaList: updatedList, isLoading: false });
       return updatedList;
     } catch (err: any) {
@@ -154,6 +163,7 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updatedList = await practicalCriteriaService.deleteCriteria(id, targetClass);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.practical.all });
       set({ criteriaList: updatedList, isLoading: false });
       return updatedList;
     } catch (err: any) {
@@ -185,13 +195,19 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
     const targetYear = year !== undefined ? year : get().selectedYear;
     const targetSubject = practicalSubjectId !== undefined ? practicalSubjectId : get().selectedPracticalSubjectId;
 
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.practical.scores(targetClass, targetSubject, targetYear, targetMonth);
+    if (!queryClient.getQueryData(queryKey)) set({ isLoading: true, error: null });
     try {
-      const scores = await practicalScoreService.getMonthlyScores({
-        classId: targetClass,
-        practicalSubjectId: targetSubject,
-        month: targetMonth,
-        year: targetYear,
+      const scores = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () =>
+          practicalScoreService.getMonthlyScores({
+            classId: targetClass,
+            practicalSubjectId: targetSubject,
+            month: targetMonth,
+            year: targetYear,
+          }),
+        staleTime: STALE_TIMES.OPERATIONAL,
       });
 
       const key = buildScoreKey(targetClass, targetSubject, targetYear, targetMonth);
@@ -218,6 +234,9 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const saved = await practicalScoreService.saveMonthlyScore(payload);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.practical.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
 
       // Update in-memory state for both specific subject and ALL
       const keySpecific = buildScoreKey(payload.classId, payload.practicalSubjectId, payload.year, payload.month);
@@ -298,7 +317,10 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
         },
       }));
 
-      // Re-fetch in-memory store for ALL subjects and currently selected subject
+      // Invalidate cached queries and re-fetch in-memory store for ALL subjects and currently selected subject
+      await queryClient.invalidateQueries({ queryKey: queryKeys.practical.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
       await get().fetchMonthlyScores(payload.classId, 'ALL', payload.month, payload.year);
       if (get().selectedPracticalSubjectId && get().selectedPracticalSubjectId !== 'ALL') {
         await get().fetchMonthlyScores(payload.classId, get().selectedPracticalSubjectId, payload.month, payload.year);
@@ -317,9 +339,14 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
    * Fetch all monthly history for a student across all months
    */
   fetchStudentHistory: async (studentId: string) => {
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.practical.history(studentId);
+    if (!queryClient.getQueryData(queryKey)) set({ isLoading: true, error: null });
     try {
-      const history = await practicalScoreService.getStudentHistory(studentId);
+      const history = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => practicalScoreService.getStudentHistory(studentId),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       set((state) => ({
         studentHistories: {
           ...state.studentHistories,
@@ -342,6 +369,8 @@ export const usePracticalStore = create<PracticalState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await practicalScoreService.deleteScore(id);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.practical.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
 
       const targetClass = classId || get().currentClass;
       const targetMonth = month || get().selectedMonth;

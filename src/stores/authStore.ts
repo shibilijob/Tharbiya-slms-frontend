@@ -3,6 +3,7 @@ import type { User, UserRole } from '../types';
 import { authService } from '../services/authService';
 import { api } from '../lib/axios';
 import { clearAppStorage } from '../utils/storageCleanup';
+import { queryClient } from '../lib/queryClient';
 
 interface AuthState {
   user: User | null;
@@ -80,6 +81,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true });
     try {
       const switched = await authService.switchRole(role);
+      queryClient.clear();
       set({
         user: switched,
         role: switched.role,
@@ -98,6 +100,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await authService.logout();
     } finally {
       clearAppStorage();
+      queryClient.clear();
       set({
         user: null,
         role: null,
@@ -129,11 +132,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         );
 
         if (matched && Array.isArray(matched.assignedClasses)) {
+          const nextClasses: string[] = matched.assignedClasses.map((c: any) => String(c).replace(/^Class\s*/i, '').trim());
+          const nextId = matched.id || current.id;
+          const nextName = matched.name || current.name;
+          const prevClasses = Array.isArray((current as any).assignedClasses) ? (current as any).assignedClasses : [];
+          const hasChanged =
+            nextId !== current.id ||
+            nextName !== current.name ||
+            nextClasses.length !== prevClasses.length ||
+            nextClasses.some((cls: string, idx: number) => cls !== prevClasses[idx]);
+
+          if (!hasChanged) return;
+
           const updatedUser = {
             ...current,
-            id: matched.id || current.id,
-            assignedClasses: matched.assignedClasses.map((c: any) => String(c).replace(/^Class\s*/i, '').trim()),
-            name: matched.name || current.name
+            id: nextId,
+            assignedClasses: nextClasses,
+            name: nextName,
           };
           set({
             user: updatedUser as any,

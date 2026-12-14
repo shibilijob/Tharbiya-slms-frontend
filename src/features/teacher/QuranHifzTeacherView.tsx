@@ -7,12 +7,13 @@ import { Button } from '../../components/common/Button';
 import { Card } from '../../components/common/Card';
 import { Input } from '../../components/common/Input';
 import { Modal } from '../../components/common/Modal';
-import { useClassStore, useHifzStore, useStudentStore } from '../../stores';
+import { useHifzStore, useStudentStore } from '../../stores';
 import type { HifzRecordStatus, HifzSchedule, HifzTarget } from '../../services/hifzService';
-import { api } from '../../lib/axios';
 import { formatDate } from '../../utils/formatters';
 import { useSearchParams, Link } from 'react-router-dom';
-import { classService, ClassAccessItem } from '../../services/classService';
+import { queryClient, STALE_TIMES } from '../../lib/queryClient';
+import { queryKeys } from '../../lib/queryKeys';
+import { fetchClassRosterMapped, useClassAccessListQuery } from '../../hooks/useAppQueries';
 import { sortStudentsByRollNumber } from '../../utils/studentSorting';
 
 const today = () => new Date().toISOString().split('T')[0];
@@ -26,8 +27,11 @@ export const QuranHifzTeacherView: React.FC = () => {
   const [searchParams] = useSearchParams();
   const selectedClassId = searchParams.get('classId') || '';
   const isSadhr = user?.role === 'SADHR_MUALLIM';
-  const teacherAssignedClasses = useClassStore((s) => s.teacherAssignedClasses);
-  const fetchAssignedClassesForTeacher = useClassStore((s) => s.fetchAssignedClassesForTeacher);
+  const {
+    classAccessList,
+    teacherClasses: teacherAssignedClasses,
+    isSuccess: classAccessQueryLoaded,
+  } = useClassAccessListQuery(user);
   const allStudents = useStudentStore((s) => s.students);
   const fetchStudents = useStudentStore((s) => s.fetchStudents);
   const targets = useHifzStore((s) => s.targets);
@@ -44,8 +48,11 @@ export const QuranHifzTeacherView: React.FC = () => {
   const updateRecord = useHifzStore((s) => s.updateRecord);
 
   const [selectedClass, setSelectedClass] = useState('');
-  const [selectedClassAccess, setSelectedClassAccess] = useState<ClassAccessItem | null>(null);
-  const [classAccessLoaded, setClassAccessLoaded] = useState(!isSadhr);
+  const classAccessLoaded = !isSadhr || !selectedClassId || classAccessQueryLoaded;
+  const selectedClassAccess = useMemo(
+    () => (isSadhr && selectedClassId ? classAccessList.find((item) => item.id === selectedClassId) || null : null),
+    [isSadhr, selectedClassId, classAccessList]
+  );
   const [classStudents, setClassStudents] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -69,11 +76,10 @@ export const QuranHifzTeacherView: React.FC = () => {
   const [isSavingRecord, setIsSavingRecord] = useState(false);
 
   useEffect(() => {
-    if (user) {
-      fetchAssignedClassesForTeacher(user);
+    if (user && allStudents.length === 0) {
       fetchStudents();
     }
-  }, [fetchAssignedClassesForTeacher, fetchStudents, user]);
+  }, [fetchStudents, user, allStudents.length]);
 
   const assignedClasses = useMemo(() => {
     if (teacherAssignedClasses.length > 0) return teacherAssignedClasses;
@@ -85,20 +91,8 @@ export const QuranHifzTeacherView: React.FC = () => {
 
   useEffect(() => {
     if (!isSadhr) return;
-    let active = true;
-    setClassAccessLoaded(false);
-    setSelectedClassAccess(null);
-    setSelectedClass('');
-    if (!selectedClassId) { setClassAccessLoaded(true); return () => { active = false; }; }
-    classService.getClassAccessList().then((items) => {
-      if (!active) return;
-      const selected = items.find((item) => item.id === selectedClassId) || null;
-      setSelectedClassAccess(selected);
-      setSelectedClass(selected?.name.replace(/^Class\s*/i, '').trim() || '');
-      setClassAccessLoaded(true);
-    }).catch(() => { if (active) setClassAccessLoaded(true); });
-    return () => { active = false; };
-  }, [isSadhr, selectedClassId]);
+    setSelectedClass(selectedClassAccess?.name.replace(/^Class\s*/i, '').trim() || '');
+  }, [isSadhr, selectedClassAccess]);
 
   const hifzClassId = isSadhr ? selectedClassAccess?.id || '' : selectedClass;
 
@@ -110,18 +104,27 @@ export const QuranHifzTeacherView: React.FC = () => {
 
   const loadClassData = useCallback(async (classId: string) => {
     if (!classId) return;
-    setIsLoading(true);
-    setClassStudents([]);
-    useHifzStore.setState({ targets: [], records: [], selectedTarget: null, activeTarget: null, error: null });
+    const hasCachedTargets = Boolean(queryClient.getQueryData(queryKeys.hifz.targets(classId)));
+    if (!hasCachedTargets) {
+      setIsLoading(true);
+      setClassStudents([]);
+      useHifzStore.setState({ targets: [], records: [], selectedTarget: null, activeTarget: null, error: null });
+    }
     try {
-      await fetchTargets(classId);
-      await fetchRecords({ classId });
-      try {
-        const res = await api.get(`/muallim/classes/${classId}/students`);
-        setClassStudents(Array.isArray(res.data) ? res.data : res.data?.data || []);
-      } catch {
-        setClassStudents(isSadhr ? [] : allStudents.filter((s) => String(s.class).replace(/^Class\s*/i, '').trim() === classId));
-      }
+      const [, , roster] = await Promise.all([
+        fetchTargets(classId),
+        fetchRecords({ classId }),
+        queryClient
+          .fetchQuery({
+            queryKey: queryKeys.students.roster(classId),
+            queryFn: () => fetchClassRosterMapped(classId),
+            staleTime: STALE_TIMES.ROSTER,
+          })
+          .catch(() =>
+            isSadhr ? [] : allStudents.filter((s) => String(s.class).replace(/^Class\s*/i, '').trim() === classId)
+          ),
+      ]);
+      setClassStudents(roster);
     } finally {
       setIsLoading(false);
     }

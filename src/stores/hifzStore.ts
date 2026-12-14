@@ -8,6 +8,8 @@ import {
 } from '../services/hifzService';
 import { QuranProgress } from '../types';
 import { quranService } from '../services/quranService';
+import { queryClient, STALE_TIMES } from '../lib/queryClient';
+import { queryKeys } from '../lib/queryKeys';
 
 interface HifzState {
   targets: HifzTarget[];
@@ -60,9 +62,14 @@ export const useHifzStore = create<HifzState>((set, get) => ({
   },
 
   fetchTargets: async (classId) => {
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.hifz.targets(classId);
+    if (!queryClient.getQueryData(queryKey)) set({ isLoading: true, error: null });
     try {
-      const list = await hifzService.fetchTargets(classId);
+      const list = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => hifzService.fetchTargets(classId),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       const currentSelected = get().selectedTarget;
       const stillExists = currentSelected ? list.find((t) => t.id === currentSelected.id) : null;
       const newSelected = stillExists || list[0] || null;
@@ -83,7 +90,11 @@ export const useHifzStore = create<HifzState>((set, get) => ({
 
   fetchActiveTarget: async (classId) => {
     try {
-      const target = await hifzService.fetchActiveTarget(classId);
+      const target = await queryClient.fetchQuery({
+        queryKey: [...queryKeys.hifz.targets(classId), 'active'],
+        queryFn: () => hifzService.fetchActiveTarget(classId),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       set({ activeTarget: target, selectedTarget: target || get().selectedTarget });
       return target;
     } catch {
@@ -95,6 +106,9 @@ export const useHifzStore = create<HifzState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const created = await hifzService.createTarget(data);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.hifz.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       set((state) => ({
         targets: [created, ...state.targets],
         selectedTarget: created,
@@ -113,6 +127,8 @@ export const useHifzStore = create<HifzState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updated = await hifzService.updateTarget(id, data);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.hifz.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       set((state) => ({
         targets: state.targets.map((t) => (t.id === id ? updated : t)),
         selectedTarget: state.selectedTarget?.id === id ? updated : state.selectedTarget,
@@ -131,6 +147,9 @@ export const useHifzStore = create<HifzState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await hifzService.deleteTarget(id);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.hifz.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       set((state) => {
         const remaining = state.targets.filter((t) => t.id !== id);
         const newSelected = state.selectedTarget?.id === id ? remaining[0] || null : state.selectedTarget;
@@ -149,9 +168,14 @@ export const useHifzStore = create<HifzState>((set, get) => ({
   },
 
   fetchRecords: async (params) => {
-    set({ isLoading: true, error: null });
+    const queryKey = queryKeys.hifz.records(params);
+    if (!queryClient.getQueryData(queryKey)) set({ isLoading: true, error: null });
     try {
-      const recs = await hifzService.fetchRecords(params);
+      const recs = await queryClient.fetchQuery({
+        queryKey,
+        queryFn: () => hifzService.fetchRecords(params),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       set({ records: recs, isLoading: false });
       return recs;
     } catch (err: any) {
@@ -165,6 +189,9 @@ export const useHifzStore = create<HifzState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const created = await hifzService.createRecord(data);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.hifz.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       set((state) => {
         // Replace existing record if matching same student + target
         const filtered = state.records.filter(
@@ -187,6 +214,8 @@ export const useHifzStore = create<HifzState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updated = await hifzService.updateRecord(id, data);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.hifz.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       set((state) => ({
         records: state.records.map((r) => (r.id === id ? updated : r)),
         isLoading: false,
@@ -203,6 +232,9 @@ export const useHifzStore = create<HifzState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await hifzService.deleteRecord(id);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.hifz.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.parent.all });
       set((state) => ({
         records: state.records.filter((r) => r.id !== id),
         isLoading: false,

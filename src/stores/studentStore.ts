@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Student } from '../types';
 import { studentService } from '../services/studentService';
+import { invalidateStudentCaches } from '../lib/queryKeys';
 
 const SELECTED_CHILD_KEY = 'tharbiyah_selected_child_id';
 
@@ -83,6 +84,7 @@ export const useStudentStore = create<StudentState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const newStudent = await studentService.create(data);
+      invalidateStudentCaches();
       set((state) => ({
         students: [newStudent, ...state.students.filter((s) => s.id !== newStudent.id)],
         isLoading: false,
@@ -99,6 +101,7 @@ export const useStudentStore = create<StudentState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updated = await studentService.update(id, updates);
+      invalidateStudentCaches();
       set((state) => ({
         students: state.students.map((s) => (s.id === id ? updated : s)),
         isLoading: false,
@@ -115,6 +118,7 @@ export const useStudentStore = create<StudentState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const updated = await studentService.updateRollNumber(id, rollNumber);
+      invalidateStudentCaches();
       set((state) => ({
         students: state.students.map((s) => (s.id === id ? updated : s)),
         isLoading: false,
@@ -131,6 +135,7 @@ export const useStudentStore = create<StudentState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await studentService.delete(id);
+      invalidateStudentCaches();
       set((state) => ({
         students: state.students.filter((s) => s.id !== id),
         isLoading: false,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '../../context/DataContext';
 import { Card } from '../../components/common/Card';
@@ -17,50 +17,22 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import { formatDate } from '../../utils/formatters';
-import parentService, { type ChildTimetableResponse } from '../../services/parentService';
+import { useParentTimetableQuery } from '../../hooks/useAppQueries';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export const ParentDashboard: React.FC = () => {
   const { selectedChildId, getStudentSummary, quranRecords } = useData();
-  const [childTimetable, setChildTimetable] = useState<ChildTimetableResponse | null>(null);
-  const [isTimetableLoading, setIsTimetableLoading] = useState(false);
-  const [timetableError, setTimetableError] = useState('');
+  const {
+    data: childTimetable = null,
+    isLoading: isTimetableLoading,
+    error: timetableQueryError,
+  } = useParentTimetableQuery(selectedChildId);
+  const timetableError = timetableQueryError
+    ? ((timetableQueryError as any)?.message || 'Failed to load timetable')
+    : '';
 
   const summary = getStudentSummary(selectedChildId);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadTimetables = async () => {
-      if (!selectedChildId) {
-        setChildTimetable(null);
-        return;
-      }
-
-      setIsTimetableLoading(true);
-      setTimetableError('');
-      try {
-        const timetable = await parentService.getChildTimetable(selectedChildId);
-        if (!cancelled) {
-          setChildTimetable(timetable);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          setChildTimetable(null);
-          setTimetableError(err?.message || 'Failed to load timetable');
-        }
-      } finally {
-        if (!cancelled) setIsTimetableLoading(false);
-      }
-    };
-
-    loadTimetables();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedChildId]);
 
   if (!summary) {
     return (

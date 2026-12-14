@@ -24,12 +24,10 @@ import {
   FileText,
 } from 'lucide-react';
 import { formatDate } from '../../utils/formatters';
-import { useClassStore } from '../../stores';
-import { useAttendanceStore } from '../../stores/attendanceStore';
 import { useSearchParams, Link } from 'react-router-dom';
-import { classService, ClassAccessItem } from '../../services/classService';
-import { api } from '../../lib/axios';
-import { mapBackendStudentToFrontend } from '../../services/studentService';
+import { queryClient, STALE_TIMES } from '../../lib/queryClient';
+import { queryKeys } from '../../lib/queryKeys';
+import { EMPTY_STUDENTS, useClassAccessListQuery, useClassRosterQuery } from '../../hooks/useAppQueries';
 // Lazy-loaded modals for Attendance Batch Marker
 const MonthlyBacklogModal = React.lazy(() =>
   import('./MonthlyBacklogModal').then((m) => ({ default: m.MonthlyBacklogModal }))
@@ -40,6 +38,7 @@ const MonthlyAttendanceReportModal = React.lazy(() =>
 const StudentAttendanceReadOnlyView = React.lazy(() =>
   import('../parent/AttendanceCalendarView').then((m) => ({ default: m.StudentAttendanceReadOnlyView }))
 );
+import { useAttendanceStore } from '../../stores/attendanceStore';
 import { sortStudentsByRollNumber } from '../../utils/studentSorting';
 
 export const AttendanceBatchMarker: React.FC = () => {
@@ -49,11 +48,6 @@ export const AttendanceBatchMarker: React.FC = () => {
   const [searchParams] = useSearchParams();
   const selectedClassId = searchParams.get('classId') || '';
   const isSadhr = user?.role === 'SADHR_MUALLIM';
-  const [selectedClassAccess, setSelectedClassAccess] = useState<ClassAccessItem | null>(null);
-  const [classAccessLoaded, setClassAccessLoaded] = useState(false);
-  const [selectedClassStudents, setSelectedClassStudents] = useState<typeof students>([]);
-  const [rosterLoaded, setRosterLoaded] = useState(!isSadhr);
-  const [rosterError, setRosterError] = useState<string | null>(null);
   const attendanceError = useAttendanceStore((s) => s.error);
 
   const [selectedClass, setSelectedClass] = useState('ALL');
@@ -85,7 +79,11 @@ export const AttendanceBatchMarker: React.FC = () => {
     setDetailModalError(null);
     setDetailModalData(null);
     try {
-      const result = await attendanceService.getStudentAttendanceDetails(student.id);
+      const result = await queryClient.fetchQuery({
+        queryKey: queryKeys.attendance.studentDetail(student.id),
+        queryFn: () => attendanceService.getStudentAttendanceDetails(student.id),
+        staleTime: STALE_TIMES.OPERATIONAL,
+      });
       if (detailRequestSeqRef.current !== reqId) return;
       setDetailModalData(result);
     } catch (err: any) {
@@ -118,58 +116,34 @@ export const AttendanceBatchMarker: React.FC = () => {
   const updateOptimisticAttendanceStat = useAttendanceStore((s) => s.updateOptimisticAttendanceStat);
   const batchUpdateOptimisticAttendanceStats = useAttendanceStore((s) => s.batchUpdateOptimisticAttendanceStats);
 
-  const teacherAssignedClasses = useClassStore((s) => s.teacherAssignedClasses);
-  const fetchAssignedClassesForTeacher = useClassStore((s) => s.fetchAssignedClassesForTeacher);
-
-  React.useEffect(() => {
-    if (user) {
-      fetchAssignedClassesForTeacher(user);
-    }
-  }, [user, fetchAssignedClassesForTeacher]);
+  const {
+    classAccessList,
+    teacherClasses: teacherAssignedClasses,
+    isSuccess: classAccessQueryLoaded,
+  } = useClassAccessListQuery(user);
+  const classAccessLoaded = !isSadhr || classAccessQueryLoaded;
+  const selectedClassAccess = React.useMemo(
+    () => (isSadhr ? classAccessList.find((item) => item.id === selectedClassId) || null : null),
+    [isSadhr, classAccessList, selectedClassId]
+  );
 
   React.useEffect(() => {
     if (!isSadhr) return;
-    let active = true;
-    setClassAccessLoaded(false);
-    setSelectedClassAccess(null);
-    setSelectedClass('');
-    classService.getClassAccessList().then((items) => {
-      if (!active) return;
-      setClassAccessLoaded(true);
-      const chosen = items.find((item) => item.id === selectedClassId) || null;
-      setSelectedClassAccess(chosen);
-      setSelectedClass(chosen ? chosen.name.replace(/^Class\s*/i, '').trim() : '');
-    }).catch((error) => { console.error('Unable to validate selected class:', error); if (active) setClassAccessLoaded(true); });
-    return () => { active = false; };
-  }, [isSadhr, selectedClassId]);
-
-  React.useEffect(() => {
-    if (!isSadhr || !selectedClassAccess) {
-      setSelectedClassStudents([]);
-      setRosterLoaded(!isSadhr);
-      setRosterError(null);
-      return;
-    }
-    let active = true;
-    setSelectedClassStudents([]);
-    setRosterLoaded(false);
-    setRosterError(null);
-    api.get(`/muallim/classes/${selectedClassAccess.id}/students`).then((response) => {
-      if (!active) return;
-      const data = Array.isArray(response.data) ? response.data : response.data?.data || [];
-      if (!Array.isArray(data)) throw new Error('The class roster response was not a student list');
-      setSelectedClassStudents(data.map((student: any) => mapBackendStudentToFrontend(student)));
-      setRosterLoaded(true);
-    }).catch((error) => {
-      console.error('Unable to load selected class roster:', error);
-      if (active) {
-        setSelectedClassStudents([]);
-        setRosterError(error?.response?.data?.message || error?.message || 'Unable to load this class roster');
-        setRosterLoaded(true);
-      }
-    });
-    return () => { active = false; };
+    setSelectedClass(selectedClassAccess ? selectedClassAccess.name.replace(/^Class\s*/i, '').trim() : '');
   }, [isSadhr, selectedClassAccess]);
+
+  const {
+    data: selectedClassStudents = EMPTY_STUDENTS,
+    isSuccess: sadhrRosterLoaded,
+    error: sadhrRosterError,
+  } = useClassRosterQuery(
+    selectedClassAccess?.id || '',
+    isSadhr && Boolean(selectedClassAccess)
+  );
+  const rosterLoaded = !isSadhr || !selectedClassAccess || sadhrRosterLoaded || Boolean(sadhrRosterError);
+  const rosterError = sadhrRosterError
+    ? ((sadhrRosterError as any)?.response?.data?.message || (sadhrRosterError as any)?.message || 'Unable to load this class roster')
+    : null;
 
   // Dynamic assigned classes for this Muallim
   const teacherUser = user as any;

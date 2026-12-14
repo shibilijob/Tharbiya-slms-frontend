@@ -36,8 +36,7 @@ const BulkPracticalScoreModal = React.lazy(() =>
 );
 
 import { useData } from '../../context/DataContext';
-import { useClassStore } from '../../stores';
-import { classService, ClassAccessItem } from '../../services/classService';
+import { useClassAccessListQuery, prefetchTeacherRoute } from '../../hooks/useAppQueries';
 
 export const TeacherLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -64,7 +63,7 @@ export const TeacherLayout: React.FC = () => {
   }, [isSadhr, queryClassId]);
 
   const effectiveClassId = isSadhr ? (queryClassId || storedClassId) : '';
-  const [classAccessList, setClassAccessList] = useState<ClassAccessItem[]>([]);
+  const { classAccessList, teacherClasses: teacherAssignedClasses } = useClassAccessListQuery(user);
   const selectedClass = isSadhr
     ? classAccessList.find(
         (item) =>
@@ -77,30 +76,6 @@ export const TeacherLayout: React.FC = () => {
   const [isTimetableModalOpen, setIsTimetableModalOpen] = useState(false);
   const [isSubjectsModalOpen, setIsSubjectsModalOpen] = useState(false);
   const [isPracticalScoreModalOpen, setIsPracticalScoreModalOpen] = useState(false);
-
-  const teacherAssignedClasses = useClassStore((s) => s.teacherAssignedClasses);
-  const fetchAssignedClassesForTeacher = useClassStore((s) => s.fetchAssignedClassesForTeacher);
-
-  React.useEffect(() => {
-    if (user) {
-      fetchAssignedClassesForTeacher(user);
-    }
-  }, [user, fetchAssignedClassesForTeacher]);
-
-  React.useEffect(() => {
-    if (!isSadhr || !effectiveClassId) {
-      setClassAccessList([]);
-      return;
-    }
-    let active = true;
-    classService.getClassAccessList().then((items) => {
-      if (active) setClassAccessList(items);
-    }).catch((error) => {
-      console.error('Unable to resolve the selected class for teacher navigation:', error);
-      if (active) setClassAccessList([]);
-    });
-    return () => { active = false; };
-  }, [isSadhr, effectiveClassId]);
 
   const selectedClassId = selectedClass?.id || effectiveClassId;
   const selectedClassName = selectedClass?.name.replace(/^Class\s*/i, '').trim() || '';
@@ -283,6 +258,8 @@ export const TeacherLayout: React.FC = () => {
                   <Link
                     key={item.path}
                     to={navPath(item.path)}
+                    onMouseEnter={() => prefetchTeacherRoute(item.path, selectedClassId || teacherClasses[0])}
+                    onFocus={() => prefetchTeacherRoute(item.path, selectedClassId || teacherClasses[0])}
                     className={clsx(
                       "flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold transition-all",
                       isActive

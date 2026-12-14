@@ -1,11 +1,19 @@
 import { create } from 'zustand';
 import { classService, ClassItem, TeacherOption, CreateClassPayload } from '../services/classService';
+import { queryClient, STALE_TIMES } from '../lib/queryClient';
+import { invalidateClassCaches, queryKeys } from '../lib/queryKeys';
 
 // Natural sort helper: "Class 1", "Class 2" ... "Class 10"
 const sortClassesInOrder = (list: ClassItem[]): ClassItem[] => {
   return [...list].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
   );
+};
+
+export const fetchAndSyncSadhrClasses = async (): Promise<ClassItem[]> => {
+  const sorted = sortClassesInOrder(await classService.getAll());
+  useClassStore.setState({ classes: sorted, isLoading: false, error: null });
+  return sorted;
 };
 
 interface ClassState {
@@ -45,10 +53,14 @@ export const useClassStore = create<ClassState>((set, get) => ({
   },
 
   fetchClasses: async () => {
-    set({ isLoading: true, error: null });
+    const hadCached = get().classes.length > 0;
+    if (!hadCached) set({ isLoading: true, error: null });
     try {
-      const data = await classService.getAll();
-      const sorted = sortClassesInOrder(data);
+      const sorted = await queryClient.fetchQuery({
+        queryKey: queryKeys.classes.sadhr(),
+        queryFn: fetchAndSyncSadhrClasses,
+        staleTime: STALE_TIMES.REFERENCE,
+      });
       set({ classes: sorted, isLoading: false });
       return sorted;
     } catch (err: any) {
@@ -60,7 +72,11 @@ export const useClassStore = create<ClassState>((set, get) => ({
 
   fetchTeachersList: async () => {
     try {
-      const teachers = await classService.getTeachersList();
+      const teachers = await queryClient.fetchQuery({
+        queryKey: [...queryKeys.faculty.sadhr(), 'options'],
+        queryFn: () => classService.getTeachersList(),
+        staleTime: STALE_TIMES.REFERENCE,
+      });
       set({ teachersList: teachers });
       return teachers;
     } catch (err: any) {
@@ -70,9 +86,15 @@ export const useClassStore = create<ClassState>((set, get) => ({
   },
 
   fetchAssignedClassesForTeacher: async (user: any) => {
-    set({ teacherAssignedClasses: [], selectedClass: '' });
     try {
-      const assigned = await classService.getAssignedClassesForTeacher(user);
+      const accessItems = await queryClient.fetchQuery({
+        queryKey: queryKeys.classes.accessList(user?.id, user?.role),
+        queryFn: () => classService.getClassAccessList(),
+        staleTime: STALE_TIMES.REFERENCE,
+      });
+      const assigned = accessItems
+        .map((c) => String(c.name || '').replace(/^Class\s*/i, '').trim())
+        .filter(Boolean);
       set((state) => ({
         teacherAssignedClasses: assigned,
         selectedClass: assigned.includes(state.selectedClass) ? state.selectedClass : (assigned[0] || ''),
@@ -80,8 +102,7 @@ export const useClassStore = create<ClassState>((set, get) => ({
       return assigned;
     } catch (err) {
       console.warn('Could not query teacher assigned classes:', err);
-      set({ teacherAssignedClasses: [], selectedClass: '' });
-      return [];
+      return get().teacherAssignedClasses;
     }
   },
 
@@ -89,6 +110,7 @@ export const useClassStore = create<ClassState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const res = await classService.create(payload);
+      invalidateClassCaches();
       await get().fetchClasses();
       return res;
     } catch (err: any) {
@@ -102,6 +124,7 @@ export const useClassStore = create<ClassState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       const res = await classService.update(id, payload);
+      invalidateClassCaches();
       await get().fetchClasses();
       return res;
     } catch (err: any) {
@@ -115,6 +138,7 @@ export const useClassStore = create<ClassState>((set, get) => ({
     set({ isLoading: true, error: null });
     try {
       await classService.delete(id);
+      invalidateClassCaches();
       set((state) => ({
         classes: state.classes.filter((c) => c.id !== id),
         isLoading: false,
